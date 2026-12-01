@@ -30,7 +30,7 @@ export const DEFAULT_DECISIONS = [
 
 export function defaultBrief() {
   return { reserveMonths: 3, capBp: 4000, targets: [2500, 2500, 2500, 2500], givingLine: '', due: '11-30', decisions: DEFAULT_DECISIONS.map((d) => ({ ...d })),
-    colaBp: 300, raiseBase: 'projected', colaSkip: [], compDef: 'linked', compBase: 'whole', benefitFlagBp: 1000 };
+    colaBp: 300, raiseBase: 'projected', colaSkip: [], compDef: 'linked', compBase: 'whole', benefitFlagBp: 1000, flexRoles: [], lineClass: {} };
 }
 
 export function briefFrom(raw) {
@@ -47,6 +47,8 @@ export function briefFrom(raw) {
   if (COMP_DEFS.some(([k]) => k === raw.compDef)) out.compDef = raw.compDef;
   if (['whole', 'church'].includes(raw.compBase)) out.compBase = raw.compBase;
   if (Number.isInteger(raw.benefitFlagBp) && raw.benefitFlagBp >= 0 && raw.benefitFlagBp <= FULL) out.benefitFlagBp = raw.benefitFlagBp;
+  if (Array.isArray(raw.flexRoles)) out.flexRoles = raw.flexRoles.map(String).slice(0, 30);
+  if (raw.lineClass && typeof raw.lineClass === 'object') out.lineClass = Object.fromEntries(Object.entries(raw.lineClass).filter(([, v]) => ['fixed', 'flex', 'ministry'].includes(v)).slice(0, 500));
   if (Array.isArray(raw.decisions)) out.decisions = raw.decisions.filter((d) => d && String(d.topic || '').trim()).slice(0, 10).map((d) => ({ topic: String(d.topic).slice(0, 60), text: String(d.text || '').slice(0, 400) }));
   return out;
 }
@@ -91,6 +93,22 @@ export function applyBriefPay(data, form) {
   const ids = (data.staff || []).map((p) => p.id);
   const colaSkip = ids.filter((id) => form[`cola_role_${id}`] !== 'yes');
   return { data: { ...data, brief: { ...brief, colaBp: cola, capBp: cap, benefitFlagBp: flag, raiseBase, compDef, compBase, colaSkip } }, params: {} };
+}
+
+// Income & Spending's classes ('brief-classes' action): which staff roles are flexible rather than
+// committed, and any expense line moved from its default class (fixed, flexible or ministry).
+export function applyBriefClasses(data, form, builder) {
+  const brief = briefFrom(data.brief);
+  const flexRoles = (data.staff || []).map((p) => p.id).filter((id) => form[`role_flex_${id}`] === 'yes');
+  const lines = builder.lines.filter((l) => l.classification !== 'Income');
+  const lineClass = { ...brief.lineClass };
+  lines.forEach((l, i) => {
+    const v = form[`class_${i}`];
+    if (v === undefined) return;
+    if (!['fixed', 'flex', 'ministry', 'default'].includes(v)) fail('Choose fixed, flexible or ministry for each line.');
+    if (v === 'default') delete lineClass[l.category]; else lineClass[l.category] = v;
+  });
+  return { data: { ...data, brief: { ...brief, flexRoles, lineClass } }, params: {} };
 }
 
 // Ways to define "compensation" for the draft cap, from narrowest to widest. Each is a planned

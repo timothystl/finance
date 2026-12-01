@@ -150,6 +150,14 @@ Ends: Welcome (acceptance), Receive (worship), Grow (Christian education) and Go
   line; plus Mother's Day Out payroll) against the whole budget and church-only expenses, and
   benefit-line increases over a flag threshold. The chosen definition, base, cap and COLA settings
   save with the Council brief's (`brief-pay`), and the brief and Policy checklist use them.
+- **Income & Spending** (anyone who sees the budget). Income by source (offering line, Mother's Day
+  Out tuition, then board revenue categories) and spending by class (committed and flexible staff,
+  fixed and flexible operations, ministry lines, Mother's Day Out), what is committed before
+  ministry and what income is left for it, shares by End against the target mix with where each
+  End's dollars come from, and a filterable line explorer. Whole budget or church only is a GET
+  choice. Staff are shown only as committed and flexible totals. Admins set flexible roles and move
+  lines between fixed, flexible and ministry (`brief-classes`; property, insurance, utilities and
+  capital default to fixed).
 - **District support** (anyone who sees the budget; admins enter counts and benchmarks). The plan's
   District & Synod lines against the Missouri District, the 29-district combined average, the median
   and average district and the lowest/highest district, per congregation and per baptized and confirmed

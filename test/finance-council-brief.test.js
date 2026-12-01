@@ -149,3 +149,43 @@ describe('people and pay', async () => {
     expect(renderPeoplePayPage({ builder: b2, data: data(), canSeePay: true, admin: false })).not.toContain('brief-pay');
   });
 });
+
+describe('income and spending', async () => {
+  const { spendingModel, renderIncomeSpendingPage } = await import('../apps/finance/council-spending.js');
+  const { applyBriefClasses } = await import('../apps/finance/council-brief.js');
+  it('groups income and spending, whole budget and church only', () => {
+    const s = spendingModel({ builder, data: data() });
+    expect(s.incomeTotal).toBe(80000000);
+    expect(s.expenseTotal).toBe(51400000);
+    expect(s.totals.cstaff).toBe(36000000);
+    expect(s.totals.mdo).toBe(10000000);
+    expect(s.totals.fixed + s.totals.ministry).toBe(5400000);
+    expect(s.incomeGroups.find((g) => g.key === 'offering').cents).toBe(44000000);
+    const c = spendingModel({ builder, data: data(), view: 'church' });
+    expect(c.incomeTotal).toBe(50000000);
+    expect(c.expenseTotal).toBe(41400000);
+    expect(c.endRows.reduce((a, r) => a + r.mdo, 0)).toBe(0);
+  });
+  it('saves classes and moves lines and roles', () => {
+    const expenseIndex = builder.lines.filter((l) => l.classification !== 'Income').findIndex((l) => l.category === 'Expenses:Utilities');
+    const saved = applyBriefClasses(data(), { role_flex_p: 'yes', [`class_${expenseIndex}`]: 'fixed' }, builder).data;
+    expect(saved.brief.flexRoles).toEqual(['p']);
+    expect(saved.brief.lineClass).toEqual({ 'Expenses:Utilities': 'fixed' });
+    const s = spendingModel({ builder, data: saved });
+    expect(s.totals.fstaff).toBe(36000000);
+    expect(s.totals.fixed).toBe(3000000);
+    expect(() => applyBriefClasses(data(), { class_0: 'nope' }, builder)).toThrow();
+    const back = applyBriefClasses(saved, { [`class_${expenseIndex}`]: 'default' }, builder).data;
+    expect(back.brief.lineClass).toEqual({});
+  });
+  it('renders the page with the explorer filters', () => {
+    const html = renderIncomeSpendingPage({ builder, data: data(), admin: true, params: new URLSearchParams('show=income') });
+    expect(html).toContain('Where the money comes from');
+    expect(html).toContain('Fixed costs against what is left for ministry');
+    expect(html).toContain('Line explorer');
+    expect(html).toContain('Sunday Offering');
+    expect(html).toContain('name="action" value="brief-classes"');
+    expect(renderIncomeSpendingPage({ builder, data: data(), params: new URLSearchParams('show=income') })).not.toContain('>Hospitality<');
+    expect(renderIncomeSpendingPage({ builder, data: data(), admin: false, params: new URLSearchParams() })).not.toContain('brief-classes');
+  });
+});
