@@ -143,6 +143,13 @@ Ends: Welcome (acceptance), Receive (worship), Grow (Christian education) and Go
   this year's projection, this year's giving at last year's pattern, and a chosen percent change,
   then shows each one's net and free funds, what closing the gap would take, and giving health. Both
   take what-ifs through a GET form (nothing is saved) and share the Council brief's settings.
+- **People & Pay** (only roles allowed to see compensation: admin, council, compensation; it names
+  each role's planned pay). Staff overview from each role's linked salary lines, raises against a
+  cost-of-living adjustment measured from this year's projection or budget, the draft compensation
+  cap under four definitions (salaries only; plus linked benefits; plus every benefit and payroll
+  line; plus Mother's Day Out payroll) against the whole budget and church-only expenses, and
+  benefit-line increases over a flag threshold. The chosen definition, base, cap and COLA settings
+  save with the Council brief's (`brief-pay`), and the brief and Policy checklist use them.
 - **District support** (anyone who sees the budget; admins enter counts and benchmarks). The plan's
   District & Synod lines against the Missouri District, the 29-district combined average, the median
   and average district and the lowest/highest district, per congregation and per baptized and confirmed

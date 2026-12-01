@@ -124,6 +124,7 @@ import {
 import { resolveBalanceSheet, resolveBalanceSheetTrend, resolveBalanceSheetPriorYear, parseBalanceSelection, resolveMortgageHistory, buildLayPosition } from './balance-sheet-service.js';
 import { COUNCIL_BRIEF_STYLES, renderCouncilBriefPage, renderPolicyChecklistPage } from './council-brief.js';
 import { COUNCIL_RESERVES_STYLES, renderReservesPage, renderGivingScenariosPage } from './council-reserves.js';
+import { renderPeoplePayPage } from './council-people.js';
 import {
   postConnectChurchBalancesXlsxImport, postConnectChurchBalancesXlsxPreview,
   postConnectChurchBalancesXlsxCommit, postConnectChurchBalancesMultiYearXlsxImport,
@@ -265,7 +266,7 @@ const SECURITY_HEADERS = Object.freeze({
 // it) and any image embedded in a letter template (a data: URL). Images only; still no script.
 const DONOR_LETTERS_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https://connect.timothystl.org; font-src 'self'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 // The Budget planner's edit form loads one script from this Worker (live totals); nothing else.
-const MISSION_PAGE_IDS = new Set(['mission', 'staff-time', 'mission-report', 'congregation', 'trends', 'district', 'brief', 'policy', 'reserves', 'giving-outlook']);
+const MISSION_PAGE_IDS = new Set(['mission', 'staff-time', 'mission-report', 'congregation', 'trends', 'district', 'brief', 'policy', 'reserves', 'giving-outlook', 'people']);
 const BUDGET_PLANNER_PAGE_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const PLANNER_PAGE_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 
@@ -1850,6 +1851,8 @@ function renderSectionBody(ctx) {
       const brief = { ...shared, admin, lay: ctx.briefBalance?.lay || null, balanceAsOf: ctx.briefBalance?.asOf || null, giving: givingData ? lensBlock(givingData, 'general') : null, givingData };
       return page.id === 'brief' ? renderCouncilBriefPage(brief) : renderPolicyChecklistPage(brief);
     }
+    // People & Pay names each role's planned pay: only the roles that may see compensation.
+    if (page.id === 'people') return renderPeoplePayPage({ ...shared, admin, canSeePay: !councilPreview && roleResult.ok && COMPENSATION_LIVE_ALLOWED_ROLES.includes(roleResult.role) });
     if (page.id === 'reserves' || page.id === 'giving-outlook') {
       const givingData = ctx.briefGiving || null;
       const view = { ...shared, admin, lay: ctx.briefBalance?.lay || null, balanceAsOf: ctx.briefBalance?.asOf || null, giving: givingData ? lensBlock(givingData, 'general') : null, givingData };
