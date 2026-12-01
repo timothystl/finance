@@ -114,3 +114,38 @@ describe('reserves and giving scenarios', async () => {
     expect(whatIfNumber('$1,250.50')).toBe(1250.5);
   });
 });
+
+describe('people and pay', async () => {
+  const { peopleModel, renderPeoplePayPage } = await import('../apps/finance/council-people.js');
+  const { applyBriefPay, compensationOptions } = await import('../apps/finance/council-brief.js');
+  const b2 = { ...builder, lines: builder.lines.map((l) => (l.category === 'Expenses:Salary' ? { ...l, projectedCents: 29000000 } : l.category === 'Expenses:Benefits' ? { ...l, projectedCents: 5000000 } : l)) };
+  it('tests raises against the COLA and flags benefit increases', () => {
+    const m = peopleModel({ builder: b2, data: data() });
+    const p = m.roles[0];
+    expect(p.base).toBe(29000000);
+    expect(p.plan).toBe(30000000);
+    expect(p.changePct).toBeCloseTo(3.448, 2);
+    expect(p.colaTarget).toBe(29870000); // 3% default
+    expect(p.status).toBe('Above COLA');
+    expect(m.flagged.map((x) => x.line.category)).toContain('Expenses:Benefits'); // +20%
+  });
+  it('compares compensation definitions and saves the guidance', () => {
+    const c = compensationOptions(builder, data());
+    expect(c.amounts.salaries).toBe(30000000);
+    expect(c.amounts.linked).toBe(36000000);
+    expect(c.amounts.mdo).toBeGreaterThan(c.amounts.benefits);
+    const saved = applyBriefPay(data(), { cola: '3.6', cap: '40', benefit_flag: '10', raise_base: 'budget', comp_def: 'salaries', comp_base: 'church' }).data;
+    expect(saved.brief).toMatchObject({ colaBp: 360, raiseBase: 'budget', compDef: 'salaries', compBase: 'church', colaSkip: ['p'] });
+    const brief = briefModel({ builder, data: saved, giving, lay });
+    expect(brief.q3.staff).toBe(30000000);
+    expect(() => applyBriefPay(data(), { cola: '3', cap: '40', benefit_flag: '10', comp_def: 'nope' })).toThrow(/counts as compensation/);
+  });
+  it('shows pay only to roles that may see compensation', () => {
+    expect(renderPeoplePayPage({ builder: b2, data: data(), canSeePay: false })).not.toContain('$300,000');
+    const html = renderPeoplePayPage({ builder: b2, data: data(), canSeePay: true, admin: true });
+    expect(html).toContain('Pay increases against the 3% COLA');
+    expect(html).toContain('Definitions side by side');
+    expect(html).toContain('name="action" value="brief-pay"');
+    expect(renderPeoplePayPage({ builder: b2, data: data(), canSeePay: true, admin: false })).not.toContain('brief-pay');
+  });
+});

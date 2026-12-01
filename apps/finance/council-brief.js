@@ -16,6 +16,7 @@ import { monthChart } from './council-report-pages.js';
 import { FormValidationError } from './form-fields.js';
 
 const FULL = 10000;
+const lowerFirst = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 const fail = (message) => { throw new FormValidationError(message); };
 
 export const DEFAULT_DECISIONS = [
@@ -28,7 +29,8 @@ export const DEFAULT_DECISIONS = [
 ].map(([topic, text]) => ({ topic, text }));
 
 export function defaultBrief() {
-  return { reserveMonths: 3, capBp: 4000, targets: [2500, 2500, 2500, 2500], givingLine: '', due: '11-30', decisions: DEFAULT_DECISIONS.map((d) => ({ ...d })) };
+  return { reserveMonths: 3, capBp: 4000, targets: [2500, 2500, 2500, 2500], givingLine: '', due: '11-30', decisions: DEFAULT_DECISIONS.map((d) => ({ ...d })),
+    colaBp: 300, raiseBase: 'projected', colaSkip: [], compDef: 'linked', compBase: 'whole', benefitFlagBp: 1000 };
 }
 
 export function briefFrom(raw) {
@@ -39,6 +41,12 @@ export function briefFrom(raw) {
   if (Array.isArray(raw.targets) && raw.targets.length === 4 && raw.targets.every((v) => Number.isInteger(v) && v >= 0) && sum(raw.targets) === FULL) out.targets = [...raw.targets];
   if (typeof raw.givingLine === 'string') out.givingLine = raw.givingLine.slice(0, 300);
   if (/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(raw.due || ''))) out.due = raw.due;
+  if (Number.isInteger(raw.colaBp) && raw.colaBp >= 0 && raw.colaBp <= 2000) out.colaBp = raw.colaBp;
+  if (['projected', 'budget'].includes(raw.raiseBase)) out.raiseBase = raw.raiseBase;
+  if (Array.isArray(raw.colaSkip)) out.colaSkip = raw.colaSkip.map(String).slice(0, 30);
+  if (COMP_DEFS.some(([k]) => k === raw.compDef)) out.compDef = raw.compDef;
+  if (['whole', 'church'].includes(raw.compBase)) out.compBase = raw.compBase;
+  if (Number.isInteger(raw.benefitFlagBp) && raw.benefitFlagBp >= 0 && raw.benefitFlagBp <= FULL) out.benefitFlagBp = raw.benefitFlagBp;
   if (Array.isArray(raw.decisions)) out.decisions = raw.decisions.filter((d) => d && String(d.topic || '').trim()).slice(0, 10).map((d) => ({ topic: String(d.topic).slice(0, 60), text: String(d.text || '').slice(0, 400) }));
   return out;
 }
@@ -66,6 +74,49 @@ export function applyBrief(data, form, builder) {
     decisions.push({ topic, text });
   }
   return { data: { ...data, brief: { ...brief, reserveMonths: months, capBp: cap, targets, givingLine, due, decisions } }, params: {} };
+}
+
+// The People & Pay guidance settings ('brief-pay' action): the COLA, the base raises are measured
+// from, the roles the COLA test covers, and what counts as compensation against which budget.
+export function applyBriefPay(data, form) {
+  const brief = briefFrom(data.brief);
+  const cola = percent(form.cola);
+  if (cola > 2000) fail('The cost-of-living adjustment must be 20% or less.');
+  const cap = percent(form.cap);
+  if (cap < 100) fail('The compensation cap must be at least 1%.');
+  const flag = percent(form.benefit_flag);
+  const raiseBase = form.raise_base === 'budget' ? 'budget' : 'projected';
+  const compDef = COMP_DEFS.some(([k]) => k === form.comp_def) ? form.comp_def : fail('Choose what counts as compensation.');
+  const compBase = form.comp_base === 'church' ? 'church' : 'whole';
+  const ids = (data.staff || []).map((p) => p.id);
+  const colaSkip = ids.filter((id) => form[`cola_role_${id}`] !== 'yes');
+  return { data: { ...data, brief: { ...brief, colaBp: cola, capBp: cap, benefitFlagBp: flag, raiseBase, compDef, compBase, colaSkip } }, params: {} };
+}
+
+// Ways to define "compensation" for the draft cap, from narrowest to widest. Each is a planned
+// amount; none is shown per person.
+export const COMP_DEFS = [
+  ['salaries', 'Salaries only (all staff)'],
+  ['linked', 'Salaries + the benefit lines linked on Staff time'],
+  ['benefits', 'Salaries + every benefit and payroll line'],
+  ['mdo', 'Everything above + Mother’s Day Out payroll'],
+];
+const BENEFIT_RE = /benefit|pension|health|insurance|payroll|fica|social security|medicare|disab|worker.?s.?comp|mileage|allowance|housing|retire/i;
+const MDO_LINE_RE = /\bmdo\b|mother.?s day out|daycare|day care/i;
+export function benefitPayrollLines(builder, data) {
+  const sources = new Set((data?.staff || []).flatMap((p) => p.sources));
+  const linked = new Set(data?.benefitLines || []);
+  return builder.lines.filter((l) => l.classification !== 'Income' && !MDO_LINE_RE.test(`${l.category} ${l.name || ''}`)
+    && (linked.has(l.category) || (!sources.has(l.category) && BENEFIT_RE.test(`${l.category} ${l.name || ''}`) && !/property|liability|building|auto|vehicle/i.test(`${l.category} ${l.name || ''}`))));
+}
+export function compensationOptions(builder, data, layout = null) {
+  const p = personnelShare(builder, data, layout);
+  const plan0 = (l) => l?.plan?.plannedAmountCents || 0;
+  const linked = new Set(data?.benefitLines || []);
+  const extra = benefitPayrollLines(builder, data).filter((l) => !linked.has(l.category));
+  const all = p.staff + sum(extra.map(plan0));
+  const amounts = { salaries: p.pay, linked: p.staff, benefits: all, mdo: all + p.mdoPayroll };
+  return { amounts, whole: p.total, church: p.churchTotal, people: p };
 }
 
 // ── Model ────────────────────────────────────────────────────────────────────────────────────
@@ -116,10 +167,13 @@ export function briefModel({ builder, data, layout = null, giving = null, lay = 
   const targetPct = brief.targets.map((v) => v / 100);
   const gaps = shares.map((v, i) => v - targetPct[i]);
   const maxGap = Math.max(...gaps.map(Math.abs));
-  const people = data ? personnelShare(builder, data, layout) : null;
-  const compPct = people && people.total ? (people.staff / people.total) * 100 : null;
+  const comp = data ? compensationOptions(builder, data, layout) : null;
+  const people = comp?.people || null;
+  const counted = comp && people.staff ? comp.amounts[brief.compDef] : 0;
+  const base = comp ? (brief.compBase === 'church' ? comp.church : comp.whole) : 0;
+  const compPct = comp && people.staff && base ? (counted / base) * 100 : null;
   const capPct = brief.capBp / 100;
-  const q3 = { shares, targetPct, gaps, maxGap, unaligned: model.unassigned, aligned: sum(model.totals), compPct, capPct, staff: people?.staff || 0, headroom: people ? Math.round((people.total * brief.capBp) / FULL) - people.staff : null,
+  const q3 = { shares, targetPct, gaps, maxGap, unaligned: model.unassigned, aligned: sum(model.totals), compPct, capPct, staff: counted, compBaseCents: base, headroom: compPct != null ? Math.round((base * brief.capBp) / FULL) - counted : null,
     status: grade(maxGap <= 5 && (compPct == null || compPct <= capPct), maxGap <= 10 && (compPct == null || compPct <= capPct)) };
 
   const q4 = giving ? {
@@ -155,7 +209,7 @@ export function policyChecks(m, layout = null) {
     { ref: '§3.6', check: 'Cash after bills and designated funds', result: q2 ? money(q2.cashAfter) : 'Balance sheet unavailable', status: q2 ? (q2.cashAfter >= 0 ? 'good' : 'concern') : 'info', note: 'Bank accounts only, not investments.' },
     { ref: '§3.7', check: 'Investment and rent income relied on', result: `${money(passiveCents)}${m.income ? ` (${((passiveCents / m.income) * 100).toFixed(1)}% of income)` : ''}`, status: 'info', note: 'Prudent investing per donor intent.' },
     { ref: '§2.2', check: 'Ends alignment against the target mix (largest gap)', result: `${Math.round(q3.maxGap)} points`, status: q3.maxGap > 10 ? 'concern' : q3.maxGap > 5 ? 'watch' : 'good', note: `Target ${brief.targets.map((v) => Math.round(v / 100)).join(' / ')} for Welcome / Receive / Grow / Go.` },
-    { ref: 'Draft', check: `Compensation at or below ${q3.capPct}% of expenses`, result: q3.compPct != null ? `${q3.compPct.toFixed(1)}%` : 'Staff not linked yet', status: q3.compPct == null ? 'info' : q3.compPct > q3.capPct ? 'concern' : q3.headroom < expenses * 0.01 ? 'watch' : 'good', note: 'Church staff salaries and benefits linked on Staff time, of all planned expenses. Definition still open.' },
+    { ref: 'Draft', check: `Compensation at or below ${q3.capPct}% of expenses`, result: q3.compPct != null ? `${q3.compPct.toFixed(1)}%` : 'Staff not linked yet', status: q3.compPct == null ? 'info' : q3.compPct > q3.capPct ? 'concern' : q3.headroom < expenses * 0.01 ? 'watch' : 'good', note: `${COMP_DEFS.find(([k]) => k === brief.compDef)[1]}, of ${brief.compBase === 'church' ? 'church expenses without Mother’s Day Out' : 'all planned expenses'}. Definition still open; set on People & Pay.` },
   ];
   return rows;
 }
@@ -226,7 +280,7 @@ function questionThree(m) {
     <div class="cb-two"><div><p class="ma-note">Share of spending by End (tick = target)</p><table class="cb-bars"><tbody>${goal}</tbody></table>${q3.unaligned ? `<p class="ma-note">${money(q3.unaligned)} is not yet aligned and is left out of the shares.</p>` : ''}</div>
     <div><p class="ma-note">Compensation against the draft cap</p>${comp}</div></div>
     ${why(`<ul><li>Shares come from Line items by End: every expense line’s split, with staff salaries and benefits following each person’s time. The whole budget, including Mother’s Day Out.</li>
-      <li>Compensation is church staff salaries and benefits linked on Staff time, divided by all planned expenses. What counts is still a council decision.</li></ul>
+      <li>Compensation counted: ${e(lowerFirst(COMP_DEFS.find(([k]) => k === m.brief.compDef)[1]))}, divided by ${m.brief.compBase === 'church' ? 'church expenses without Mother’s Day Out' : 'all planned expenses'} (${money(q3.compBaseCents)}). What counts is still a council decision; compare the definitions on People &amp; Pay.</li></ul>
       <p><a href="${pageHref('mission-report', builder.targetYear)}">Mission report</a> · <a href="${pageHref('staff-time', builder.targetYear)}">Staff time</a></p>`)}`;
 }
 
@@ -329,7 +383,7 @@ export const COUNCIL_BRIEF_STYLES = `
   .cb-tag { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; color:#fff; background:#6B7480; }
   .cb-good { background:#2B6E4F; } .cb-watch { background:#B07A00; } .cb-concern { background:#B5412F; }
   .cb-lead { font-size:16px; line-height:1.5; margin:4px 0 12px; }
-  .cb-neg { color:#A3321F; } .cb-pos { color:#2B6E4F; }
+  .cb-neg { color:#A3321F; } .cb-pos { color:#2B6E4F; } .cb-warn { color:#9A6A00; }
   .cb-bars { width:100%; border-collapse:collapse; font-size:14px; }
   .cb-bars td { padding:7px 8px; border-bottom:1px solid #E6ECF0; }
   .cb-bars td:first-child { width:38%; } .cb-bars td.num { width:14%; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }

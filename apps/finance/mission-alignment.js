@@ -12,7 +12,7 @@
 // Version 1 (this morning's first cut: a split per line, staff time as a percentage of ministry
 // lines) is read and converted in memory; the next save stores version 2.
 import { FormValidationError } from './form-fields.js';
-import { applyBrief, briefFrom } from './council-brief.js';
+import { applyBrief, applyBriefPay, briefFrom } from './council-brief.js';
 
 export const MISSION_GOALS = [['welcome', 'Welcome', 'Acceptance'], ['receive', 'Receive', 'Worship'], ['grow', 'Grow', 'Christian education'], ['go', 'Go', 'Outreach']];
 export const GOAL_KEYS = MISSION_GOALS.map(([k]) => k);
@@ -784,6 +784,7 @@ export function applyDistrict(data, form) {
 const ACTIONS = {
   'admin-rule': { run: applyAdminRule, page: 'staff-time' },
   brief: { run: (data, form, builder) => applyBrief(data, form, builder), page: 'brief' },
+  'brief-pay': { run: (data, form) => applyBriefPay(data, form), page: 'people' },
   district: { run: applyDistrict, page: 'district' },
   lines: { run: applyLines, page: 'mission' },
   line: { run: applyLine, page: 'mission' },
