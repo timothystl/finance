@@ -187,8 +187,8 @@ import { ICON_LINKS } from './icon-links.js';
 import { escapeHtml, formatCents, formatSignedCents, renderDataUnavailablePage, renderUnavailableCard, renderUnavailablePage } from './render-helpers.js';
 import { isSyntheticUnavailable, safeSyntheticRead } from './synthetic-read-guard.js';
 import { withLocalContractReads } from './local-contract-reads.js';
-import { renderChurchPage } from './church-pages.js';
-import { renderBalancePage, buildBalanceTrendCsv, BALANCE_STYLES } from './balance-pages.js';
+import { renderChurchActivityXlsxImportForm, renderChurchBudgetMultiYearXlsxImportForm, renderChurchMonthlyXlsxImportForm, renderChurchPage } from './church-pages.js';
+import { renderBalanceMultiYearXlsxImportForm, renderBalancePage, renderBalanceXlsxImportForm, buildBalanceTrendCsv, BALANCE_STYLES } from './balance-pages.js';
 import { renderDaycarePage } from './daycare-pages.js';
 import { renderPropertyPage } from './property-pages.js';
 import { ACQUISITION_STYLES, renderAcquisitionPage } from './property-acquisition-pages.js';
@@ -1704,7 +1704,7 @@ function renderSectionBody(ctx) {
     // Every import is admin-only (Andrew, 2026-09-25); Connect's relay contracts enforce the same
     // rule, so hiding the forms from other roles only avoids offering a guaranteed 403.
     const canImportChurchMultiYear = roleResult.ok && roleResult.role === 'admin';
-    return renderChurchPage(page.id, {
+    return withImportForms(() => renderChurchPage(page.id, {
       churchYear: ctx.churchYear || null,
       churchReport: churchReportLive, churchTrendLive, canManageChurchReport, churchOverrideStatus, churchOverrideMessage,
       // Same admin-only gate as canManageChurchReport above -- the Budget vs. Actuals .xlsx import
@@ -1715,7 +1715,9 @@ function renderSectionBody(ctx) {
       canImportChurchMultiYear,
       churchActivityXlsxImportStatus, churchActivityXlsxImportMessage,
       churchBudgetMultiYearXlsxImportStatus, churchBudgetMultiYearXlsxImportMessage,
-    });
+    }), section, page, canImportChurchMultiYear && page.id === 'trend'
+      ? renderChurchMonthlyXlsxImportForm(churchActivityXlsxImportStatus, churchActivityXlsxImportMessage) + renderChurchActivityXlsxImportForm(churchActivityXlsxImportStatus, churchActivityXlsxImportMessage) + renderChurchBudgetMultiYearXlsxImportForm(churchBudgetMultiYearXlsxImportStatus, churchBudgetMultiYearXlsxImportMessage)
+      : '');
   }
   if (section.id === 'balance') {
     // Same admin-only gate as the legacy in-Connect Balance Sheet's own
@@ -1724,13 +1726,15 @@ function renderSectionBody(ctx) {
     const canManageBalanceImport = roleResult.ok && roleResult.role === 'admin';
     // Admin-only, like every import (see canImportChurchMultiYear above).
     const canImportBalanceMultiYear = roleResult.ok && roleResult.role === 'admin';
-    return renderBalancePage(page.id, {
+    return withImportForms(() => renderBalancePage(page.id, {
       balanceSheet, balanceTrends, balancePriorYear, balancePropertyValue, balanceMortgageHistory, selection: balanceSelection,
       printMode: ctx.searchParams?.get('print') === '1',
       printFragment: ctx.searchParams?.get('fragment') === '1',
       canManageBalanceImport, balanceXlsxImportStatus, balanceXlsxImportMessage,
       canImportBalanceMultiYear, balanceMultiYearXlsxImportStatus, balanceMultiYearXlsxImportMessage,
-    });
+    }), section, page, page.id === 'multi-year'
+      ? (canImportBalanceMultiYear ? renderBalanceMultiYearXlsxImportForm(balanceMultiYearXlsxImportStatus, balanceMultiYearXlsxImportMessage) : '')
+      : (canManageBalanceImport ? renderBalanceXlsxImportForm(balanceXlsxImportStatus, balanceXlsxImportMessage) : ''));
   }
   if (section.id === 'daycare') {
     // Any verified role that can reach this section at all may attempt an entry -- the legacy
@@ -2044,6 +2048,15 @@ function renderFinalReportControl(ctx, section, page) {
   const back = `/?${new URLSearchParams(ctx.searchParams || '').toString()}`;
   const hidden = (name, value) => `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`;
   return ` <form method="POST" action="/api/v1/packet-selection" style="display:inline">${hidden('action', inList ? 'remove' : 'add')}${hidden('section', section.id)}${hidden('page', page.id)}${hidden('query', query.toString())}${here ? hidden('id', itemId(here)) : ''}${hidden('back', back)}<button type="submit" class="button-outline">${inList ? '✓ In final report · Remove' : '+ Add to final report'}</button></form> <a class="print-link" href="/?section=packet">Final report (${selection.length})</a>`;
+}
+
+// A report page whose figures cannot be read still offers its spreadsheet import, so a missing or
+// broken year can be re-imported from where it shows (the import is how it gets fixed).
+function withImportForms(render, section, page, forms) {
+  try { return render(); } catch (error) {
+    if (!forms) throw error;
+    return `${renderDataUnavailablePage({ eyebrow: section.label, heading: page.label, reason: 'This section could not load its figures just now. You can still import the QuickBooks spreadsheet below; the other imports are on Data & Imports.' })}${forms}`;
+  }
 }
 
 function renderShell(ctx) {

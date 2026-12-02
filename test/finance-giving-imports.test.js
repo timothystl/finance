@@ -82,11 +82,12 @@ describe('official import interface', () => {
     state.CONNECT_SERVICE = { async fetch(req) {
       const url = new URL(req.url);
       if (url.pathname.endsWith('staff-role-v1')) return Response.json({ role: 'admin', identity: 'test@example.test', permissions: { finance: 'edit', giving: 'edit' } });
-      return Response.json({ id: 'job-1', total: 3, cursor: 0, complete: false, cents: 3000, added: 1, updated: 0, unchanged: 2, protected: 0, unmatched: [], skipped: [{ paymentId: '9', date: '2026-01-02', cents: -2500, personRef: '12' }], gifts: [] });
+      return Response.json({ id: 'job-1', total: 3, cursor: 0, complete: false, cents: 3000, added: 1, updated: 0, unchanged: 2, protected: 0, unmatched: [], skipped: [{ paymentId: '9', date: '2026-01-02', cents: -2500, personRef: '12' }], notices: ['Breeze’s activity log could not be read.'], gifts: [] });
     } };
     const html = await (await worker.fetch(new Request('https://finance.test/?section=data&page=giving-imports&job=job-1', { headers }), state)).text();
     expect(html).toContain('1 new · 0 changed in Breeze · 2 already imported');
     expect(html).toContain('1 refund or adjustment not imported');
+    expect(html).toContain('activity log could not be read');
   });
 });
 

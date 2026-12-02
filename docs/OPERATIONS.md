@@ -85,6 +85,11 @@ must be exactly one refresh-token writer; never copy a token between apps or run
 - A stored token or an earlier successful sync does not prove the connection works now; confirm
   by looking at Sync status, and compare a few Church Report totals with QuickBooks after reconnecting.
 
+QuickBooks spreadsheet imports (Budget vs. Actuals, Statement of Financial Position single-year and
+multi-year, Profit and Loss by Month, Statement of Activity, Budget by Year) are all on Data & Imports
+for administrators, and each also sits beside its report. A report page whose figures cannot be read
+still shows its import, so a missing or broken year can be re-imported from there.
+
 ## Secrets and tokens (names only; never write values)
 
 | Name | Where it lives | Used for |
@@ -130,7 +135,9 @@ previews each window, which compares every payment with Connect, and applies it 
 gifts are added, gifts changed in Breeze are updated, identical gifts write nothing, and corrected
 or deposited gifts are kept. Keep the page open; each finished window stays saved, and saved
 imports can be reopened and resumed. Only the administrator who created a preview can apply it.
-A Breeze payment with no donor number is imported without a donor (never matched to a Connect
+Check numbers come from Breeze's activity log, since its giving list has none; a check number or
+note already recorded is never blanked, and importing a range again fills check numbers on gifts first
+imported without them. A Breeze payment with no donor number is imported without a donor (never matched to a Connect
 person who has no Breeze number). Negative amounts (refunds, adjustments) are set aside and listed,
 not imported; record each as a refund on the original gift. Donor letters warn how many gifts in the
 year have no donor and so appear on no statement. Year-end and other giver letters go to everyone who

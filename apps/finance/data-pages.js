@@ -9,16 +9,17 @@
 import { buildDataStatusView } from './data-status-service.js';
 import { buildAccountBalances, flattenQuickbooksReport } from './quickbooks-snapshot-service.js';
 import { escapeHtml, formatCents, renderSectionHeading, renderTable } from './render-helpers.js';
-import { renderChurchBudgetXlsxImportForm } from './church-pages.js';
+import { renderChurchActivityXlsxImportForm, renderChurchBudgetMultiYearXlsxImportForm, renderChurchBudgetXlsxImportForm, renderChurchMonthlyXlsxImportForm } from './church-pages.js';
+import { renderBalanceMultiYearXlsxImportForm, renderBalanceXlsxImportForm } from './balance-pages.js';
 
 // Where each Connect importer (FINANCE_IMPORTERS, src/api-finance.js) lives in Finance.
 export const IMPORTER_LOCATIONS = Object.freeze({
-  church_budget: { label: 'Budget (single year)', href: '#church-budget-import', page: 'This page, below' },
-  church_monthly_pnl: { label: 'Monthly P&L', href: '/?section=church&page=trend', page: 'Church Report › Multi-year trend' },
-  church_activity_multi: { label: 'Statement of Activity (multi-year)', href: '/?section=church&page=trend', page: 'Church Report › Multi-year trend' },
-  church_budget_multi: { label: 'Budget by Year (multi-year)', href: '/?section=church&page=trend', page: 'Church Report › Multi-year trend' },
-  church_balance: { label: 'Balance Sheet', href: '/?section=balance&page=account-detail', page: 'Balance Sheet › Account detail' },
-  church_balance_multi: { label: 'Financial Position (multi-year)', href: '/?section=balance&page=multi-year', page: 'Balance Sheet › Multi-year position' },
+  church_budget: { label: 'Budget (single year)', href: '#quickbooks-file-imports', page: 'This page, below' },
+  church_monthly_pnl: { label: 'Monthly P&L', href: '#quickbooks-file-imports', page: 'This page, below' },
+  church_activity_multi: { label: 'Statement of Activity (multi-year)', href: '#quickbooks-file-imports', page: 'This page, below' },
+  church_budget_multi: { label: 'Budget by Year (multi-year)', href: '#quickbooks-file-imports', page: 'This page, below' },
+  church_balance: { label: 'Balance Sheet', href: '#quickbooks-file-imports', page: 'This page, below' },
+  church_balance_multi: { label: 'Financial Position (multi-year)', href: '#quickbooks-file-imports', page: 'This page, below' },
   property_monthly_csv: { label: 'AHRA monthly financials (CSV)', href: '/?section=property&page=operating-results', page: 'Commercial Property › Operating results' },
   property_budget_xlsx: { label: 'AHRA budget detail (xlsx)', href: '/?section=property&page=forecast', page: 'Commercial Property › Run-rate forecast' },
   daycare_church_budget: { label: 'MDO accounts from church budget', href: '#daycare-church-budget', page: 'This page, below' },
@@ -226,6 +227,22 @@ function formatExactCents(cents) {
   return cents < 0 ? `−${amount}` : amount;
 }
 
+// Every QuickBooks spreadsheet import in one place (Andrew could not find the balance-sheet and
+// multi-year ones, which otherwise sit beside their reports). Each form is the same one its report
+// page shows and returns there after a preview; the budget form returns here.
+export function renderQuickbooksFileImports(churchBudgetImportStatus, churchBudgetImportMessage) {
+  return `<section class="report" id="quickbooks-file-imports" aria-label="QuickBooks spreadsheet imports">
+    ${renderSectionHeading({ eyebrow: 'Data & Imports', heading: 'QuickBooks spreadsheet imports', badge: 'Admin only' })}
+    <p>Export the report from QuickBooks as Excel (.xlsx) and upload it here. Each upload shows a review first; nothing changes until you confirm.</p>
+    ${renderChurchBudgetXlsxImportForm(churchBudgetImportStatus, churchBudgetImportMessage)}
+    ${renderBalanceXlsxImportForm(null, null)}
+    ${renderBalanceMultiYearXlsxImportForm(null, null)}
+    ${renderChurchMonthlyXlsxImportForm(null, null)}
+    ${renderChurchActivityXlsxImportForm(null, null)}
+    ${renderChurchBudgetMultiYearXlsxImportForm(null, null)}
+  </section>`;
+}
+
 export function renderDataPage({
   dataStatus, importStatus, quickbooksOwn, quickbooksEnabled, quickbooksSnapshot,
   daycarePreviewYear, daycarePreview, daycareImportStatus, daycareImportMessage,
@@ -236,7 +253,7 @@ export function renderDataPage({
     ${renderImports(importStatus, canManage)}
     ${canManage ? '<section class="report"><h2>Giving imports</h2><p>Import official Breeze contributions or upload a giving CSV, review the results and match imported donors.</p><a href="/?section=data&amp;page=giving-imports">Open giving imports</a></section>' : ''}
     ${canManage ? `<section class="report" aria-label="Breeze giving copy">${renderSectionHeading({ eyebrow: 'Giving move', heading: 'Breeze giving copy', badge: 'Admin only' })}<p>Finance’s side-by-side copy of Breeze giving, checked against Connect. ${link('/?section=data&page=breeze-giving', 'Open the Breeze giving copy')}</p></section>` : ''}
-    ${canManage ? renderChurchBudgetXlsxImportForm(churchBudgetImportStatus, churchBudgetImportMessage) : ''}
+    ${canManage ? renderQuickbooksFileImports(churchBudgetImportStatus, churchBudgetImportMessage) : ''}
     ${renderDaycareChurchBudgetPreview({ year: daycarePreviewYear, preview: daycarePreview, canManage, importStatus: daycareImportStatus, importMessage: daycareImportMessage })}
     ${renderLinkList('Hand-entered adjustments', 'Data & Imports', 'Hand-entered adjustments', 'Daycare, property, corrections', ADJUSTMENTS, canManage, 'Figures typed in by hand. Each form lives beside the report it changes.')}
     ${renderLinkList('Destructive controls', 'Data & Imports', 'Remove or disconnect', 'Cannot be undone', DESTRUCTIVE, canManage, 'Each removal deletes the record from the shared accounting database and cannot be undone. Each control sits beside the record it removes.')}
