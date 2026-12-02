@@ -85,6 +85,11 @@ must be exactly one refresh-token writer; never copy a token between apps or run
 - A stored token or an earlier successful sync does not prove the connection works now; confirm
   by looking at Sync status, and compare a few Church Report totals with QuickBooks after reconnecting.
 
+QuickBooks spreadsheet imports (Budget vs. Actuals, Statement of Financial Position single-year and
+multi-year, Profit and Loss by Month, Statement of Activity, Budget by Year) are all on Data & Imports
+for administrators, and each also sits beside its report. A report page whose figures cannot be read
+still shows its import, so a missing or broken year can be re-imported from there.
+
 ## Secrets and tokens (names only; never write values)
 
 | Name | Where it lives | Used for |

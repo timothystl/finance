@@ -62,7 +62,7 @@ export function renderChurchBudgetXlsxImportForm(entryStatus, entryMessage) {
 // financeSegItems falls through to (verified directly against src/api-chms.js's source) --
 // Connect's own contract handler re-derives that real permission-matrix check independently of
 // what this form shows or hides (UI hiding is never authorization).
-function renderChurchActivityXlsxImportForm(entryStatus, entryMessage) {
+export function renderChurchActivityXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Statement of Activity from Excel">
     ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Statement of Activity, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
@@ -78,7 +78,7 @@ function renderChurchActivityXlsxImportForm(entryStatus, entryMessage) {
 // "Budget by Year" multi-year .xlsx import -- same shape and same non-admin-only reasoning as
 // renderChurchActivityXlsxImportForm above, for the budget-only counterpart file (see
 // importChurchBudgetMultiYearXlsx's header comment in src/api-finance.js).
-function renderChurchBudgetMultiYearXlsxImportForm(entryStatus, entryMessage) {
+export function renderChurchBudgetMultiYearXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Budget by Year from Excel">
     ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Budget by Year, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
@@ -91,7 +91,7 @@ function renderChurchBudgetMultiYearXlsxImportForm(entryStatus, entryMessage) {
   </section>`;
 }
 
-function renderChurchMonthlyXlsxImportForm(entryStatus, entryMessage) {
+export function renderChurchMonthlyXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import monthly Profit and Loss from Excel">
     ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Profit and Loss by Month (.xlsx)', badge: 'Relayed live to Connect' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}

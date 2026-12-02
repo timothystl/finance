@@ -12,7 +12,7 @@ import { csvText } from './payroll-report-render.js';
 // (multipart/form-data), followed by a no-write preview and separate selective-commit relay.
 // Both the fiscal year AND the as-of date are read from the workbook
 // itself, so there is no form field for either.
-function renderBalanceXlsxImportForm(entryStatus, entryMessage) {
+export function renderBalanceXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Balance Sheet from Excel">
     ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Import Statement of Financial Position (.xlsx)', badge: 'Relayed live to Connect' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
@@ -36,7 +36,7 @@ function renderBalanceXlsxImportForm(entryStatus, entryMessage) {
 // financeSegItems falls through to (verified directly against src/api-chms.js's source) --
 // Connect's own contract handler re-derives that real permission-matrix check independently of
 // what this form shows or hides (UI hiding is never authorization).
-function renderBalanceMultiYearXlsxImportForm(entryStatus, entryMessage) {
+export function renderBalanceMultiYearXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import multi-year Statement of Financial Position from Excel">
     ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Import Statement of Financial Position, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
