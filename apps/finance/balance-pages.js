@@ -14,14 +14,14 @@ import { csvText } from './payroll-report-render.js';
 // itself, so there is no form field for either.
 export function renderBalanceXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Balance Sheet from Excel">
-    ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Import Statement of Financial Position (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Balance Sheet: one year', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-balances-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="bbx-file">QuickBooks "Statement of Financial Position" export (.xlsx, max 15 MB)</label><input id="bbx-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="bbx-file">In QuickBooks, run the <strong>Statement of Financial Position</strong> (Balance Sheet) report for the year and export it to Excel</label><input id="bbx-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>First parses the workbook without changing data. After reviewing and selecting rows, the confirmed rows write directly into Connect's own <code>finance_church_balances</code> table, tagged <code>source='import'</code> -- the same table and source the legacy in-Connect Excel import writes, superseding prior imported rows for that fiscal year. Only Connect's own admin role may import; Connect independently re-verifies identity and role for both steps.</small></p>
+    <p><small>After you click Review file, you will see every account and balance before anything is saved. Check the ones you want and confirm. The new balances replace any balance sheet imported earlier for that same year.</small></p>
   </section>`;
 }
 
@@ -38,14 +38,14 @@ export function renderBalanceXlsxImportForm(entryStatus, entryMessage) {
 // what this form shows or hides (UI hiding is never authorization).
 export function renderBalanceMultiYearXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import multi-year Statement of Financial Position from Excel">
-    ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Import Statement of Financial Position, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Balance Sheet', heading: 'Balance Sheet: several years at once', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-balances-multi-year-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="bbmy-file">QuickBooks "Statement of Financial Position" multi-year export (.xlsx, max 15 MB)</label><input id="bbmy-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="bbmy-file">A QuickBooks <strong>Statement of Financial Position</strong> exported to Excel with one column per year</label><input id="bbmy-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>Parses without changing data, then lets you select the fiscal-year balance rows to commit through Connect's existing permission-checked importer.</small></p>
+    <p><small>Use this to load or catch up several years of balance sheets in one step. You will review each year's balances before anything is saved, and each year you confirm replaces the balance sheet imported earlier for that year.</small></p>
   </section>`;
 }
 

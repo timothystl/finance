@@ -233,7 +233,7 @@ function formatExactCents(cents) {
 export function renderQuickbooksFileImports(churchBudgetImportStatus, churchBudgetImportMessage) {
   return `<section class="report" id="quickbooks-file-imports" aria-label="QuickBooks spreadsheet imports">
     ${renderSectionHeading({ eyebrow: 'Data & Imports', heading: 'QuickBooks spreadsheet imports', badge: 'Admin only' })}
-    <p>Export the report from QuickBooks as Excel (.xlsx) and upload it here. Each upload shows a review first; nothing changes until you confirm.</p>
+    <p>In QuickBooks, open the report, export it to Excel, then choose the file below and click <strong>Review file</strong>. You always see the figures first; nothing is saved until you confirm. Files can be up to 15 MB. QuickBooks calls the balance sheet the <strong>Statement of Financial Position</strong> and the income statement the <strong>Statement of Activity</strong>.</p>
     ${renderChurchBudgetXlsxImportForm(churchBudgetImportStatus, churchBudgetImportMessage)}
     ${renderBalanceXlsxImportForm(null, null)}
     ${renderBalanceMultiYearXlsxImportForm(null, null)}

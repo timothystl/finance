@@ -40,14 +40,14 @@ function renderChurchActualOverrideForm(fiscalYear, entryStatus, entryMessage) {
 // determines it, so there is no fiscal-year field to fill in.
 export function renderChurchBudgetXlsxImportForm(entryStatus, entryMessage) {
   return `<section id="church-budget-import" aria-label="Import Budget vs. Actuals from Excel">
-    ${renderSectionHeading({ eyebrow: 'Data & Imports', heading: 'Import Budget vs. Actuals (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Data & Imports', heading: 'Budget vs. Actuals: one year', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-budget-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="cbx-file">QuickBooks "Budget vs. Actuals" export (.xlsx, max 15 MB)</label><input id="cbx-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="cbx-file">In QuickBooks, run the <strong>Budget vs. Actuals</strong> report for the year and export it to Excel</label><input id="cbx-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>First parses the workbook without changing data. After reviewing and selecting rows, the confirmed rows write directly into Connect's own <code>finance_church_entries</code> table, tagged <code>source='import'</code> -- the same table and source the legacy in-Connect Excel import writes, replacing prior imported rows for that fiscal year. The fiscal year comes from the workbook's own date-range line. Only Connect's own admin role may import; Connect independently re-verifies identity and role for both steps.</small></p>
+    <p><small>This fills the Church Report with each account's budget and actual for the year. Finance reads the year from the report's date line. After you click Review file, you will see every line before anything is saved. Check the ones you want and confirm; they replace what was imported earlier for that year.</small></p>
   </section>`;
 }
 
@@ -64,14 +64,14 @@ export function renderChurchBudgetXlsxImportForm(entryStatus, entryMessage) {
 // what this form shows or hides (UI hiding is never authorization).
 export function renderChurchActivityXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Statement of Activity from Excel">
-    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Statement of Activity, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Actuals: several years at once', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-activity-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="cax-file">QuickBooks "Statement of Activity" multi-year export (.xlsx, max 15 MB)</label><input id="cax-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="cax-file">A QuickBooks <strong>Statement of Activity</strong> (Profit and Loss) exported to Excel with one column per year</label><input id="cax-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>Parses without changing data, then lets you select the fiscal-year account rows to commit through Connect's existing permission-checked importer. A separately uploaded "Budget by Year" file combines with this one into complete rows.</small></p>
+    <p><small>Use this to load or catch up several years of actual income and expenses in one step. You will review each year before anything is saved. To add the budgets for those years, upload the <strong>Budget by Year</strong> file below as well; the two fit together.</small></p>
   </section>`;
 }
 
@@ -80,27 +80,27 @@ export function renderChurchActivityXlsxImportForm(entryStatus, entryMessage) {
 // importChurchBudgetMultiYearXlsx's header comment in src/api-finance.js).
 export function renderChurchBudgetMultiYearXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import Budget by Year from Excel">
-    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Budget by Year, multi-year (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Budgets: several years at once', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-budget-multi-year-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="cbmy-file">QuickBooks "Budget by Year" multi-year export (.xlsx, max 15 MB)</label><input id="cbmy-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="cbmy-file">A QuickBooks <strong>Budget</strong> report exported to Excel with one column per year</label><input id="cbmy-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>Parses without changing data, then lets you select the fiscal-year budget rows to commit through Connect's existing permission-checked importer. Selected budget values combine with Statement of Activity values rather than overwriting them.</small></p>
+    <p><small>Adds each year's budget figures beside the actuals already on file. It does not change the actuals. You will review each year before anything is saved.</small></p>
   </section>`;
 }
 
 export function renderChurchMonthlyXlsxImportForm(entryStatus, entryMessage) {
   return `<section aria-label="Import monthly Profit and Loss from Excel">
-    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Import Profit and Loss by Month (.xlsx)', badge: 'Relayed live to Connect' })}
+    ${renderSectionHeading({ eyebrow: 'Church Report', heading: 'Month-by-month actuals', badge: 'Excel file from QuickBooks' })}
     ${entryStatus === 'ok' ? '<p class="status">Imported into Connect.</p>' : ''}
     ${entryStatus === 'error' ? `<p class="status status-error">Not imported: ${escapeHtml(entryMessage || 'unknown error')}</p>` : ''}
     <form method="POST" action="/api/v1/connect-church-monthly-xlsx-preview" enctype="multipart/form-data">
-      <div class="field"><label for="cmx-file">QuickBooks "Profit and Loss by Month" export (.xlsx, max 15 MB)</label><input id="cmx-file" type="file" name="file" accept=".xlsx" required></div>
+      <div class="field"><label for="cmx-file">In QuickBooks, run <strong>Profit and Loss by Month</strong> for the year and export it to Excel</label><input id="cmx-file" type="file" name="file" accept=".xlsx" required></div>
       <button type="submit">Review file</button>
     </form>
-    <p><small>Parses without changing data, then lets you select the monthly account rows to commit through Connect's existing permission-checked importer.</small></p>
+    <p><small>This fills in each month's income and expenses so the Church Report can show monthly trends. You will review the months before anything is saved.</small></p>
   </section>`;
 }
 
