@@ -59,7 +59,7 @@ export async function renderGivingImports(env, jwt, params) {
   if (job && !data.error) return `<section class="report"><h2>Review giving import</h2>${message}
     <p>${data.total} payments · ${formatCents(data.cents)}${summaryLine(data)} · ${data.unmatched.length} unmatched Breeze donor numbers.</p>
     <p>Gifts already in Connect are recognized and left as they are. Gifts with local corrections or deposit links are kept for separate review. Missing gifts are never deleted automatically. People and permissions remain in Connect.</p>
-    ${setAsideList(data.skipped)}
+    ${setAsideList(data.skipped)}${(data.notices || []).map((n) => `<p class="status status-pending">${e(n)}</p>`).join('')}
     <p id="import-progress" role="status">${data.cursor} of ${data.total} processed. ${data.complete ? 'Import complete.' : 'Review the rows below before applying.'}</p>
     ${data.complete ? '' : `<form id="apply-import" method="POST" action="/api/v1/giving-import"><input type="hidden" name="op" value="apply"><input type="hidden" name="job" value="${e(job)}"><input type="hidden" name="cursor" value="${data.cursor}"><button type="submit">${data.cursor ? 'Resume import' : 'Apply reviewed import'}</button></form><script src="/giving-import.js" defer></script>`}
     <p><a href="${home}">Back to giving imports and donor matching</a></p>
@@ -91,16 +91,17 @@ function line(box,text,tag){var el=document.createElement(tag||'p');el.textConte
 var out=document.getElementById('auto-import-result');
 Array.prototype.forEach.call(document.querySelectorAll('form[data-auto-import]'),function(form){form.addEventListener('submit',function(event){event.preventDefault();
 var buttons=document.querySelectorAll('form[data-auto-import] button');Array.prototype.forEach.call(buttons,function(b){b.disabled=true;});
-out.textContent='';var progress=line(out,'Starting…');var total={payments:0,added:0,updated:0,unchanged:0,kept:0,cents:0,skipped:[],unmatched:{}};
+out.textContent='';var progress=line(out,'Starting…');var total={payments:0,added:0,updated:0,unchanged:0,kept:0,cents:0,skipped:[],unmatched:{},notices:{}};
 var parts;if(form.elements.source.value==='breeze'){var start=form.elements.start.value,end=form.elements.end.value;
 if(!start||!end||start>end){progress.textContent='Choose a start date on or before the end date.';Array.prototype.forEach.call(buttons,function(b){b.disabled=false;});return;}
 if(dayAdd(start,366)<=end){progress.textContent='Choose a range of a year or less.';Array.prototype.forEach.call(buttons,function(b){b.disabled=false;});return;}
 parts=windows(start,end).map(function(w){var f=new FormData();f.set('op','preview');f.set('source','breeze');f.set('start',w[0]);f.set('end',w[1]);return {label:w[0]+' to '+w[1],data:f};});}
 else parts=[{label:'the file',data:new FormData(form)}];
 var chain=Promise.resolve();parts.forEach(function(part,n){chain=chain.then(function(){progress.textContent='Reading '+part.label+' ('+(n+1)+' of '+parts.length+')…';return post(form.action,part.data);}).then(function(job){
-total.payments+=job.total;total.added+=job.added||0;total.updated+=job.updated||0;total.unchanged+=job.unchanged||0;total.kept+=job.protected||0;total.cents+=job.cents||0;(job.skipped||[]).forEach(function(x){total.skipped.push(x);});(job.unmatched||[]).forEach(function(x){total.unmatched[x]=1;});
+total.payments+=job.total;total.added+=job.added||0;total.updated+=job.updated||0;total.unchanged+=job.unchanged||0;total.kept+=job.protected||0;total.cents+=job.cents||0;(job.skipped||[]).forEach(function(x){total.skipped.push(x);});(job.unmatched||[]).forEach(function(x){total.unmatched[x]=1;});(job.notices||[]).forEach(function(x){total.notices[x]=1;});
 if(job.complete||!job.total)return null;return applyAll(form.action,job.id,job.cursor,function(d){progress.textContent='Saving '+part.label+': '+d.cursor+' of '+d.total+' gifts ('+(n+1)+' of '+parts.length+')…';});});});
 chain.then(function(){progress.textContent='Import complete. '+total.payments+' payments from Breeze ('+money(total.cents)+'): '+total.added+' new, '+total.updated+' updated because they changed in Breeze, '+total.unchanged+' already imported, '+total.kept+' kept as they are because they were corrected or deposited.';
+Object.keys(total.notices).forEach(function(n){line(out,n);});
 var unmatched=Object.keys(total.unmatched).length;if(unmatched){var p=line(out,unmatched+' Breeze donor number'+(unmatched===1?' is':'s are')+' not linked to anyone in Connect, so '+(unmatched===1?'its gifts':'their gifts')+' will not appear on a statement yet. ');var a=document.createElement('a');a.href='/?section=data&page=giving-imports#unmatched-donors';a.textContent='Show the unmatched donors';p.appendChild(a);}
 var stale=document.getElementById('unmatched-donors');if(stale){stale.textContent='This list is from before the import. ';var r=document.createElement('a');r.href='/?section=data&page=giving-imports#unmatched-donors';r.textContent='Refresh it';stale.appendChild(r);}
 if(total.skipped.length){line(out,total.skipped.length+' refund'+(total.skipped.length===1?'':'s')+' or adjustment'+(total.skipped.length===1?'':'s')+' (negative amounts in Breeze) were not imported. Record each as a refund on the original gift in Gift Entry, Transactions:','b');var ul=document.createElement('ul');total.skipped.forEach(function(x){line(ul,'Breeze payment '+x.paymentId+' on '+x.date+': '+money(x.cents)+(x.personRef?' (Breeze donor '+x.personRef+')':''),'li');});out.appendChild(ul);}

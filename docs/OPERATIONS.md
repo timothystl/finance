@@ -130,7 +130,9 @@ previews each window, which compares every payment with Connect, and applies it 
 gifts are added, gifts changed in Breeze are updated, identical gifts write nothing, and corrected
 or deposited gifts are kept. Keep the page open; each finished window stays saved, and saved
 imports can be reopened and resumed. Only the administrator who created a preview can apply it.
-A Breeze payment with no donor number is imported without a donor (never matched to a Connect
+Check numbers come from Breeze's activity log, since its giving list has none; a check number or
+note already recorded is never blanked, and importing a range again fills check numbers on gifts first
+imported without them. A Breeze payment with no donor number is imported without a donor (never matched to a Connect
 person who has no Breeze number). Negative amounts (refunds, adjustments) are set aside and listed,
 not imported; record each as a refund on the original gift. Donor letters warn how many gifts in the
 year have no donor and so appear on no statement. Year-end and other giver letters go to everyone who
