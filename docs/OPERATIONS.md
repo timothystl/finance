@@ -123,10 +123,18 @@ image, and one for `/` still redirects to sign-in.
 
 ## Giving import operation
 
-Open Data & Imports → Giving imports. Preview up to 32 days of Breeze contributions, or upload a
-Breeze giving CSV/TSV up to 1 MB with Payment ID, Date, Amount and numbered Fund(s). Review the
-payments before applying. Keep the page open while it applies; saved previews show progress and
-can resume after an interruption. Only the administrator who created a preview can apply it.
+Open Data & Imports → Giving imports, choose a Breeze date range of up to a year (or a Breeze giving
+CSV/TSV up to 1 MB with Payment ID, Date, Amount and numbered Fund(s)) and press Import. The page
+splits a Breeze range into windows of at most 31 days (Connect previews one window at a time),
+previews each window, which compares every payment with Connect, and applies it to the end: new
+gifts are added, gifts changed in Breeze are updated, identical gifts write nothing, and corrected
+or deposited gifts are kept. Keep the page open; each finished window stays saved, and saved
+imports can be reopened and resumed. Only the administrator who created a preview can apply it.
+A Breeze payment with no donor number is imported without a donor (never matched to a Connect
+person who has no Breeze number). Negative amounts (refunds, adjustments) are set aside and listed,
+not imported; record each as a refund on the original gift. Donor letters warn how many gifts in the
+year have no donor and so appear on no statement. Year-end and other giver letters go to everyone who
+gave, member or not, including people since marked inactive.
 
 Official imports use Connect's existing Breeze credentials via the authenticated contract; Finance's
 own Breeze credentials serve only the optional comparison copy. No secrets need to be copied.

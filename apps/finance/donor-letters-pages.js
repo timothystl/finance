@@ -65,7 +65,14 @@ export function renderLettersPage({ result, params: p, canEdit, status }) {
     canEdit, columns: '<th>Recipient</th><th>Sent to</th><th class="num">Given this year</th><th></th>',
     cells: (r) => `<td>${e(r.name)}${r.kind === 'household' ? ' <span class="dl-tag">household</span>' : ''}</td><td>${e(r.kind === 'household' ? `${r.recipient_name || ''}${r.email ? ` · ${r.email}` : ''}` : r.email || '—')}</td><td class="num">${fmtMoney(r.total_cents)}</td><td><a href="/?section=giving-letters&amp;page=statement&amp;key=${e(r.recipient_key)}&amp;year=${p.year}&amp;type=${e(t.key)}">View</a></td>`,
   });
-  return `${head}${controls}${channelToggle('letters', p, { type: t.key, year: String(p.year), ...(p.scope ? { scope: p.scope } : {}), ...(p.through ? { through: p.through } : {}) })}${counts(d.counts)}${table}`;
+  return `${head}${controls}${channelToggle('letters', p, { type: t.key, year: String(p.year), ...(p.scope ? { scope: p.scope } : {}), ...(p.through ? { through: p.through } : {}) })}${counts(d.counts)}${unassignedWarning(d.unassigned, p.year)}${table}`;
+}
+
+// Gifts with no donor attached appear on no statement. Connect counts them for the year.
+function unassignedWarning(u, year) {
+  const gifts = Number(u?.gifts) || 0;
+  if (!gifts) return '';
+  return `<p class="status status-pending" role="note"><b>${gifts} gift${gifts === 1 ? '' : 's'} in ${e(year)} (${fmtMoney(u.cents)}) ${gifts === 1 ? 'has' : 'have'} no donor attached and will not appear on any statement.</b> Most are Breeze donors not yet linked to a person in Connect: link them, then use Match gifts on <a href="/?section=data&amp;page=giving-imports">Data &amp; Imports › Giving imports</a>. A gift given anonymously can stay as it is.</p>`;
 }
 
 // ── Thank-you receipts ───────────────────────────────────────────────────────────────────────
