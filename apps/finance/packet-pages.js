@@ -52,30 +52,33 @@ function renderFinalReport({ selection, coverTemplate, canSaveTemplate, template
 
 export function renderPacketPage({ churchReportLive, balanceSheetLive, churchTrendLive, giving, givingSource, selection = null, coverTemplate = '', canSaveTemplate = false, templateSaved = false }) {
   const packet = buildLiveBoardPacket({ churchReportLive, balanceSheetLive, churchTrendLive, giving, givingSource });
-  const heading = Number.isInteger(packet.fiscalYear) ? `Decision-ready FY${packet.fiscalYear} summary` : 'Decision-ready summary';
-  const badge = !packet.ready ? 'Partial data' : packet.reconciled ? 'Reconciled' : 'Review required';
+  const heading = Number.isInteger(packet.fiscalYear) ? `${packet.fiscalYear} at a glance` : 'The year at a glance';
+  const badge = !packet.ready ? 'Some figures missing' : packet.reconciled ? 'Figures check out' : 'Needs a second look';
+  // Plain words for the council: what each figure means, not how it was computed. Sample figures
+  // (never real ones) are the only case that needs saying.
+  const sample = (c) => (c.source === 'live' ? '' : ' (sample figures, not real data)');
+  const behind = (cents) => (cents === 0 ? 'right on budget' : cents > 0 ? `${formatCents(cents)} better than budget` : `${formatCents(-cents)} behind budget`);
   const cardsHtml = [
-    renderPacketCard('Operating result', packet.operating,
+    renderPacketCard('Income minus expenses this year', packet.operating,
       (c) => formatSignedCents(c.actualNetCents),
-      (c) => `Budget ${formatSignedCents(c.budgetNetCents)} · ${c.disposition} ${formatSignedCents(c.varianceCents)} · ${sourceLabel(c.source)}`),
-    renderPacketCard('Financial position', packet.position,
+      (c) => `The budget planned ${formatSignedCents(c.budgetNetCents)} for the year, so we are ${behind(c.varianceCents)}.${sample(c)}`),
+    renderPacketCard('What we own minus what we owe', packet.position,
       (c) => formatCents(c.netAssetsCents),
-      (c) => `Assets ${formatCents(c.assetsCents)} · liabilities ${formatCents(c.liabilitiesCents)} · ${sourceLabel(c.source)}`),
-    renderPacketCard('Operating trend', packet.trend,
+      (c) => `We own ${formatCents(c.assetsCents)} and owe ${formatCents(c.liabilitiesCents)}.${sample(c)}`),
+    renderPacketCard(`Compared with ${packet.trend ? packet.trend.priorFiscalYear : 'last year'}`, packet.trend,
       (c) => formatSignedCents(c.changeCents),
-      (c) => `FY${c.priorFiscalYear} to FY${c.currentFiscalYear} · ${sourceLabel(c.source)}`),
-    renderPacketCard('Giving evidence', packet.giving,
+      (c) => `Income minus expenses: ${formatSignedCents(c.currentNetCents)} in ${c.currentFiscalYear} so far, ${formatSignedCents(c.priorNetCents)} for all of ${c.priorFiscalYear}.${sample(c)}`),
+    renderPacketCard('Gifts recorded this year', packet.giving,
       (c) => formatCents(c.netCents),
-      (c) => `${c.sourceRecordCount} aggregate records · ${c.reconciled ? 'totals reconcile' : 'review required'} · ${sourceLabel(c.source)}`),
+      (c) => `${c.sourceRecordCount.toLocaleString('en-US')} gifts${c.reconciled ? '; the totals add up' : '; the totals do not add up yet, so check the giving records'}.${sample(c)}`),
   ].join('');
   return `${selection ? renderFinalReport({ selection, coverTemplate, canSaveTemplate, templateSaved }) : ''}<section class="report" aria-label="Board packet">
     ${renderSectionHeading({ eyebrow: 'Board packet', heading, badge })}
     <div class="grid">${cardsHtml}</div>
     <div class="no-print">
-    <p>Prepared from the same bounded reads shown across Church Report, Balance Sheet, and Giving Entry -- no separate board-packet query or writer is used. Each card above independently prefers live Connect data when its own page's live resolver has it, and falls back to the same synthetic fixture, labeled, when it doesn't.</p>
-    ${renderSectionHeading({ eyebrow: 'Cover note & export', heading: 'Preparing this for the board', badge: 'Not saved', trend: true })}
-    <p>Use Print the board packet below for a combined document with a one-time cover note. There is no saved cover-note editor, template chooser, or publish history yet -- those need real authoring/versioning storage that does not exist in Finance today, so this page shows the packet content itself rather than a save workflow that wouldn't actually save anything.</p>
-    <p><a href="/print/board-packet">Print the board packet</a> to choose reports, add a cover note, and get one document with each report on its own page.</p>
+    <p>These four figures come from the Church Report, the Balance Sheet and the giving records, so they match what those pages show.</p>
+    ${renderSectionHeading({ eyebrow: 'Printing', heading: 'Preparing this for the council', badge: 'Not saved', trend: true })}
+    <p><a href="/print/board-packet">Print the board packet</a> to choose the reports, add a short cover note, and get one document with each report on its own page. The cover note is printed once and not kept.</p>
     </div>
   </section>`;
 }

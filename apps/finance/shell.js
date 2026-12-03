@@ -75,6 +75,7 @@ import { PLANNING_WRITERS, canEditPlanning, ensurePlanningSchema, readPlanningSc
 import { PLANNING_V3_STYLES, renderForecastPage, renderScenariosPage } from './planning-v3-pages.js';
 import { describePlanningBasisFailure, fetchPlanningBasis } from './connect-planning-client.js';
 import { fetchBudgetBuilder, fetchCouncilBudgetDraft } from './finance-budget-builder-client.js';
+import { applyPlannerFigures } from './council-planner-figures.js';
 import { fetchBoardLayout } from './finance-board-layout-client.js';
 import {
   churchYearFromReport, councilDraftFromPlan, plannerViewer,
@@ -1207,6 +1208,19 @@ async function handleGivingFollowupWrite(request, env, url) {
 // Council report › Email packet: read the same report Connect computes for this lens and period,
 // render the emailed version here, and have Connect send it from the church's address. Connect
 // re-checks the signed-in person's Giving edit access before anything is sent.
+
+// Giving › Council report: Connect's giving board with the Budget planner's actuals, budgets and
+// projections laid over it (council-planner-figures.js). When the planner cannot be read the board
+// is shown as Connect sent it, gift figures only.
+async function fetchCouncilBoard(env, accessJwt, query) {
+  const board = await fetchGivingBoard(env, accessJwt, query);
+  if (!board?.ok || !Number.isInteger(board.result?.year)) return board;
+  const year = board.result.year;
+  const planner = await fetchBudgetBuilder(env, year + 1, year).catch(() => ({ ok: false }));
+  if (!planner?.ok) return board;
+  return { ...board, result: applyPlannerFigures(board.result, planner.builder, isoDay(new Date())) };
+}
+
 async function handleGivingBoardEmail(request, env, url) {
   let form = null;
   try { form = await request.formData(); } catch { /* reported below */ }
@@ -1217,7 +1231,7 @@ async function handleGivingBoardEmail(request, env, url) {
   if (!isSameOriginPost(request, url)) return back({ status: 'error', message: 'That form did not come from Timothy Finance.' });
   if (!form) return back({ status: 'error', message: 'The form could not be read.' });
   const accessJwt = request.headers.get('Cf-Access-Jwt-Assertion') || '';
-  const board = await fetchGivingBoard(env, accessJwt, { period: picked.period });
+  const board = await fetchCouncilBoard(env, accessJwt, { period: picked.period });
   if (!board.ok) return back({ status: 'error', message: describeGivingBatchFailure(board).slice(0, 200) });
   const html = renderCouncilEmailHtml(board.result, picked.lens, { note: field('note', 2000) });
   const sent = await postGivingBoardEmail(env, accessJwt, { to: field('to', 3000), subject: field('subject'), html });
@@ -4927,7 +4941,7 @@ export default {
           ? fetchPledges(env, accessJwt, pledgeParams((k) => url.searchParams.get(k) || '', isoDay(new Date()))) : null;
         const givingAnalyticsLoads = analyticsPageId && analyticsPageId !== 'pledge-list' ? Promise.all([
           analyticsPageId === 'statements' || councilAnalysisLoad ? null
-            : analyticsPageId === 'council' ? fetchGivingBoard(env, accessJwt, { period: councilView.period })
+            : analyticsPageId === 'council' ? fetchCouncilBoard(env, accessJwt, { period: councilView.period })
               // Charts › Giving vs. pace: one period for one fund scope (totals only).
               : analyticsPageId === 'giving-pace' ? (() => {
                 const pace = givingPaceParams(url.searchParams, isoDay(new Date()));

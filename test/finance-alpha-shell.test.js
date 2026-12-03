@@ -587,20 +587,18 @@ describe('Finance alpha staging shell', () => {
     // already use, labeled per card, rather than the old direct-synthetic-only read this replaced.
     const html = await (await worker.fetch(new Request('https://finance.test/?section=packet'), env)).text();
     expect(html).toContain('Board packet');
-    expect(html).toContain('Decision-ready FY2026 summary');
-    expect(html).toContain('Reconciled');
-    expect(html).toContain('FY2025 to FY2026');
-    expect(html).toContain('Prepared from the same bounded reads shown across Church Report, Balance Sheet, and Giving Entry');
+    expect(html).toContain('2026 at a glance');
+    expect(html).toContain('Figures check out');
+    expect(html).toContain('Compared with 2025');
+    expect(html).toContain('These four figures come from the Church Report, the Balance Sheet and the giving records');
     expect(html).toContain('$40,000');
     expect(html).toContain('$200,000');
     expect(html).toContain('$1,450');
     expect(html).toContain('Not saved');
     // All four cards are on the synthetic fallback (no CONNECT_SERVICE configured in this env).
-    expect(html).toContain('Budget $40,000 · on budget $0 · synthetic fixture');
-    expect(html).toContain('Assets $300,000 · liabilities $100,000 · synthetic fixture');
-    expect(html).toContain('FY2025 to FY2026 · synthetic fixture');
-    expect(html).toContain('6 aggregate records · totals reconcile · synthetic fixture');
-    expect(html).not.toContain('live from Connect');
+    expect(html).toContain('The budget planned $40,000 for the year, so we are right on budget. (sample figures, not real data)');
+    expect(html).toContain('We own $300,000 and owe $100,000. (sample figures, not real data)');
+    expect(html).toContain('6 gifts; the totals add up. (sample figures, not real data)');
   });
 
   it('shows the board packet live-first, per card, once CONNECT_SERVICE resolvers succeed -- and degrades only the one card whose live resolver fails', async () => {
@@ -667,16 +665,16 @@ describe('Finance alpha staging shell', () => {
     expect(html).toContain('Board packet');
     // Operating result: $175,000 - $95,000 = $80,000 actual net; budget $70,000; +$10,000 variance.
     expect(html).toContain('$80,000');
-    expect(html).toContain('Budget $70,000 · favorable $10,000 · live from Connect');
+    expect(html).toContain('The budget planned $70,000 for the year, so we are $10,000 better than budget.');
     // Operating trend: the reconciled netIncomeActualCents bottom line ($500 to $2,700), NOT the
     // naive income-minus-expense figure ($1,000 for FY2025) -- see board-packet-service.js's
     // resolveBoardPacketTrend comment for why.
     expect(html).toContain('$2,200'); // change: $2,700 - $500
-    expect(html).toContain('FY2025 to FY2026 · live from Connect');
-    expect(html).not.toMatch(/Operating trend[\s\S]{0,400}\$1,500/); // the naive ($12,000-$9,500) - ($10,000-$9,000) = $1,500 change would be wrong here too
+    expect(html).toContain('Income minus expenses: $2,700 in 2026 so far, $500 for all of 2025.');
+    expect(html).not.toMatch(/Compared with 2025[\s\S]{0,400}\$1,500/); // the naive ($12,000-$9,500) - ($10,000-$9,000) = $1,500 change would be wrong here too
     // Financial position stayed synthetic (its own live attempt 404s in this env) -- still renders,
     // still labeled, never crashes the two live cards next to it.
-    expect(html).toContain('Assets $300,000 · liabilities $100,000 · synthetic fixture');
+    expect(html).toContain('We own $300,000 and owe $100,000. (sample figures, not real data)');
     expect(html).not.toContain('Data unavailable');
   });
 
@@ -696,9 +694,9 @@ describe('Finance alpha staging shell', () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('Board packet');
-    expect(html).toContain('Partial data');
+    expect(html).toContain('Some figures missing');
     expect(html).toContain('Data temporarily unavailable.');
-    expect(html).not.toContain('Reconciled');
+    expect(html).not.toContain('Figures check out');
   });
 
   it('renders a synthetic Balance Sheet position, its sub-pages, and its own read budget', async () => {
