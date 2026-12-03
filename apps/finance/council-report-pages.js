@@ -97,11 +97,20 @@ export function groupByFundCode(funds) {
     const prior = g.rows.reduce((s, f) => s + (f.prior_cents || 0), 0);
     const hasBudget = g.rows.some((f) => f.budget_ytd_cents != null);
     const budget = hasBudget ? g.rows.reduce((s, f) => s + (f.budget_ytd_cents || 0), 0) : null;
-    return { label: rep.name, rows: g.rows, actual: g.total, prior, budget, variance: budget == null ? null : g.total - budget };
+    const hasAnnual = g.rows.some((f) => f.annual_budget_cents != null && f.annual_budget_cents > 0);
+    const annual = hasAnnual ? g.rows.reduce((s, f) => s + (f.annual_budget_cents || 0), 0) : null;
+    const hasPrior = g.rows.some((f) => f.prior_cents != null);
+    const counted = g.rows.every((f) => f.source === 'counted_elsewhere');
+    return {
+      label: rep.name, rows: g.rows, actual: counted ? null : g.total, prior: hasPrior ? prior : null, budget, annual,
+      variance: budget == null ? null : g.total - budget,
+      giftsOnly: g.rows.some((f) => f.source === 'gifts'), countedIn: counted ? rep.counted_in : null,
+    };
   });
 }
 
 function asOfLabel(data) {
+  if (data.as_of_label) return data.as_of_label;
   const ends = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   const y = data.year;
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -121,6 +130,7 @@ function kpi(color, label, value, sub, valueTone = '') {
 }
 
 function kpis(data, g) {
+  if (g.planner_applied) return plannerKpis(data, g);
   const deltaSub = g.given_ytd_prior_cents > 0
     ? `${g.given_ytd_delta_pct >= 0 ? '+' : '−'}${Math.abs(g.given_ytd_delta_pct)}% vs. same point in ${data.prior_year} (${boardMoney(g.given_ytd_prior_cents)})`
     : 'No prior-year data for this point';
@@ -138,6 +148,30 @@ function kpis(data, g) {
     ${budget}
     ${kpi('#C9973A', 'Year-end projection', boardMoney(g.projection_cents), e(projSub))}
     ${kpi('#6B8F71', g.hh_label || 'Giving households', (g.households || 0).toLocaleString('en-US'), e(hhSub))}
+  </div>`;
+}
+
+// The four boxes when the figures come from the Budget planner, in plain words.
+function plannerKpis(data, g) {
+  const asOf = asOfLabel(data);
+  const pct = g.gifts_delta_pct;
+  const giftsSub = pct == null ? 'From the Budget planner'
+    : `From the Budget planner. Gifts recorded in Breeze are ${Math.abs(pct)}% ${pct < 0 ? 'below' : 'above'} the same date in ${data.prior_year}.`;
+  const budget = g.budget_variance_cents == null
+    ? kpi('#B85C3A', 'Compared with budget', '—', 'No budget in the Budget planner for this yet', 'tone-muted')
+    : kpi('#B85C3A', 'Compared with budget', `${g.budget_variance_cents > 0 ? '+' : ''}${boardMoney(g.budget_variance_cents)}`,
+      `${g.budget_variance_cents < 0 ? 'Behind' : 'Ahead of'} the ${boardMoney(g.budget_ytd_cents)} budgeted by ${e(asOf)} (${boardMoney(g.annual_budget_cents)} for the year)`,
+      g.budget_variance_cents < 0 ? 'tone-bad' : 'tone-good');
+  const projSub = g.projection_vs_budget_cents == null ? 'From the Budget planner’s projection'
+    : g.projection_vs_budget_cents === 0 ? `Right at the ${boardMoney(g.annual_budget_cents)} budget`
+      : `${boardMoney(Math.abs(g.projection_vs_budget_cents))} ${g.projection_vs_budget_cents < 0 ? 'short of' : 'more than'} the ${boardMoney(g.annual_budget_cents)} budget`;
+  const hhDelta = g.households - g.households_prior;
+  const hhSub = `${g.households_prior > 0 ? `${hhDelta === 0 ? `The same as ${data.prior_year}` : `${Math.abs(hhDelta)} ${hhDelta < 0 ? 'fewer' : 'more'} than ${data.prior_year}`} · ` : ''}${boardMoney(g.avg_per_household_cents)} average each`;
+  return `<div class="cr-kpis">
+    ${kpi('#2E7EA6', `${g.label} received so far`, boardMoney(g.given_ytd_cents), e(giftsSub))}
+    ${budget}
+    ${kpi('#C9973A', 'Expected by year end', boardMoney(g.projection_cents), e(projSub))}
+    ${kpi('#6B8F71', g.hh_label || 'Households giving', (g.households || 0).toLocaleString('en-US'), e(hhSub))}
   </div>`;
 }
 
@@ -226,32 +260,49 @@ function moneyCell(cents, muted = false) {
 }
 
 function totalRow(g) {
-  return `<tr class="cr-total"><td>Total</td>${moneyCell(g.given_ytd_cents)}${moneyCell(g.budget_ytd_cents)}${varCell(g.budget_variance_cents)}${moneyCell(g.given_ytd_prior_cents)}</tr>`;
+  const annual = g.planner_applied ? moneyCell(g.annual_budget_cents) : '';
+  return `<tr class="cr-total"><td>Total</td>${moneyCell(g.given_ytd_cents)}${moneyCell(g.budget_ytd_cents)}${varCell(g.budget_variance_cents)}${annual}${moneyCell(g.given_ytd_prior_cents)}</tr>`;
+}
+
+// One fund (or a group's member) row; the note says where a figure that is not the planner's
+// comes from.
+function fundLabel(name, { giftsOnly = false, countedIn = null } = {}) {
+  if (countedIn) return `${e(name)} <span class="tone-muted">(counted in ${e(countedIn)})</span>`;
+  return `${e(name)}${giftsOnly ? ' <span class="tone-muted" title="Not in the Budget planner; this is gifts recorded in Breeze">*</span>' : ''}`;
 }
 
 function fundTable(data, g, ctx) {
-  const head = (first) => `<thead><tr><th>${first}</th><th class="num">YTD actual</th><th class="num">YTD budget</th><th class="num">Variance</th><th class="num">${data.prior_year}</th></tr></thead>`;
+  const planner = Boolean(g.planner_applied);
+  const head = (first) => (planner
+    ? `<thead><tr><th>${first}</th><th class="num">Received so far</th><th class="num">Budgeted so far</th><th class="num">Ahead / behind</th><th class="num">Budget for the year</th><th class="num">${data.prior_year} full year</th></tr></thead>`
+    : `<thead><tr><th>${first}</th><th class="num">YTD actual</th><th class="num">YTD budget</th><th class="num">Variance</th><th class="num">${data.prior_year}</th></tr></thead>`);
+  const annualCell = (v) => (planner ? moneyCell(v, true) : '');
+  const footnote = planner
+    ? `<p class="muted-line">Figures come from the Budget planner (QuickBooks imports plus the corrections you type in). “Budgeted so far” is the year’s budget spread by last year’s month-by-month pattern, through ${e(asOfLabel(data))}. Lines marked * are not in the Budget planner, so they show gifts recorded in Breeze.</p>`
+    : '';
   if (g.key === 'all') {
     const rows = (data.fund_categories || []).map((c) => {
       const cb = data.categories?.[c.key];
       if (!cb) return '';
       return `<tr><td><a href="${href({ ...ctx, lens: c.key })}">${e(c.label)}</a> <span class="tone-muted">(${cb.fund_count} fund${cb.fund_count === 1 ? '' : 's'})</span></td>
-        ${moneyCell(cb.given_ytd_cents)}${moneyCell(cb.budget_ytd_cents, true)}${varCell(cb.budget_variance_cents)}${moneyCell(cb.given_ytd_prior_cents, true)}</tr>`;
+        ${moneyCell(cb.given_ytd_cents)}${moneyCell(cb.budget_ytd_cents, true)}${varCell(cb.budget_variance_cents)}${annualCell(cb.annual_budget_cents)}${moneyCell(cb.given_ytd_prior_cents, true)}</tr>`;
     }).join('');
-    return `<div class="panel panel-spaced"><h2>By category</h2><div class="table-scroll"><table class="pm-table cr-table">${head('Category')}<tbody>${rows}${totalRow(g)}</tbody></table></div></div>`;
+    return `<div class="panel panel-spaced"><h2>By category</h2><div class="table-scroll"><table class="pm-table cr-table">${head('Category')}<tbody>${rows}${totalRow(g)}</tbody></table></div>${footnote}</div>`;
   }
   const rows = groupByFundCode(g.funds).map((grp) => {
-    const top = `<tr${grp.rows.length > 1 ? ' class="cr-group"' : ''}><td>${e(grp.label)}${grp.rows.length > 1 ? ` <span class="tone-muted">(${grp.rows.length} funds)</span>` : ''}</td>
-      ${moneyCell(grp.actual)}${moneyCell(grp.budget, true)}${varCell(grp.variance)}${moneyCell(grp.prior, true)}</tr>`;
-    const members = grp.rows.length > 1 ? grp.rows.map((f) => `<tr class="cr-member"><td>${e(f.name)}</td>${moneyCell(f.actual_cents)}${moneyCell(f.budget_ytd_cents, true)}${varCell(f.variance_cents)}${moneyCell(f.prior_cents, true)}</tr>`).join('') : '';
+    const top = `<tr${grp.rows.length > 1 ? ' class="cr-group"' : ''}><td>${fundLabel(grp.label, grp)}${grp.rows.length > 1 ? ` <span class="tone-muted">(${grp.rows.length} funds)</span>` : ''}</td>
+      ${moneyCell(grp.actual)}${moneyCell(grp.budget, true)}${varCell(grp.variance)}${annualCell(grp.annual)}${moneyCell(grp.prior, true)}</tr>`;
+    const members = grp.rows.length > 1 ? grp.rows.map((f) => `<tr class="cr-member"><td>${fundLabel(f.name, { giftsOnly: f.source === 'gifts', countedIn: f.counted_in })}</td>${moneyCell(f.actual_cents)}${moneyCell(f.budget_ytd_cents, true)}${varCell(f.variance_cents)}${annualCell(f.annual_budget_cents)}${moneyCell(f.prior_cents, true)}</tr>`).join('') : '';
     return top + members;
   }).join('');
-  return `<div class="panel panel-spaced"><h2>Funds inside ${e(g.label)}</h2><div class="table-scroll"><table class="pm-table cr-table">${head('Fund')}<tbody>${rows}${totalRow(g)}</tbody></table></div></div>`;
+  return `<div class="panel panel-spaced"><h2>${planner ? `Lines in ${e(g.label)}` : `Funds inside ${e(g.label)}`}</h2><div class="table-scroll"><table class="pm-table cr-table">${head(planner ? 'Line' : 'Fund')}<tbody>${rows}${totalRow(g)}</tbody></table></div>${footnote}</div>`;
 }
 
 function dashboard(data, g, ctx, { compact = false } = {}) {
   const scope = g.key === 'all' ? 'all funds' : `${g.label} only`;
-  const note = g.has_budget
+  const note = g.planner_applied
+    ? `Thousands of dollars, ${scope}. The bars are gifts recorded in Breeze each month${g.has_budget ? '; the budget bar is the Budget planner’s budget spread by last year’s pattern' : ''}.`
+    : g.has_budget
     ? `Thousands of dollars, ${scope}. The budget bar is the council-approved plan spread across the year by last year’s pattern.`
     : `Thousands of dollars, ${scope}. Budget bars appear once the fund budget is set.`;
   return `${kpis(data, g)}
@@ -277,6 +328,13 @@ export function narrativeParts(data, g, lens) {
   if (g.given_ytd_prior_cents > 0) lede += ` — about ${boardMoney(Math.abs(deltaPrior))} ${deltaPrior >= 0 ? 'more' : 'less'} than at this point last year`;
   if (g.budget_variance_cents != null) lede += `, and about ${boardMoney(Math.abs(g.budget_variance_cents))} ${g.budget_variance_cents < 0 ? 'less than' : 'more than'} the budget assumed`;
   lede += '.';
+  if (g.planner_applied) {
+    const pct = g.gifts_delta_pct;
+    lede = `Through ${asOf}, ${g.key === 'all' ? 'the church has received' : `${e(g.label)} has received`} <strong>${boardMoney(g.given_ytd_cents)}</strong>, according to the Budget planner`;
+    if (g.budget_variance_cents != null) lede += `. That is about ${boardMoney(Math.abs(g.budget_variance_cents))} ${g.budget_variance_cents < 0 ? 'behind' : 'ahead of'} what the budget expected by now`;
+    if (pct != null) lede += `, and gifts recorded in Breeze are running ${Math.abs(pct)}% ${pct < 0 ? 'below' : 'above'} the same date last year`;
+    lede += '.';
+  }
 
   const done = g.sundays_elapsed || 0;
   const total = g.sundays_in_year || 0;
@@ -285,7 +343,10 @@ export function narrativeParts(data, g, lens) {
   const basisText = g.projection_method === 'seasonal'
     ? `The projection carries last year’s remaining ${left || 'remaining'} Sundays forward at the pace giving is actually running this year, so a year behind stays behind rather than catching up by December.${basis}${basis ? `, against last year through its own first ${done}.` : ''}`
     : `With no comparable prior year, the projection carries this year’s own average Sunday across the ones left.${basis}${basis ? '.' : ''}`;
-  const pace = g.projection_vs_budget_cents != null
+  const plannerPace = g.projection_vs_budget_cents != null
+    ? `The Budget planner expects the year to finish near <strong>${boardMoney(g.projection_cents)}</strong>, against a budget of ${boardMoney(g.annual_budget_cents)}. That is ${g.projection_vs_budget_cents === 0 ? 'right on budget' : `about <strong>${boardMoney(Math.abs(g.projection_vs_budget_cents))}</strong> ${g.projection_vs_budget_cents < 0 ? 'short' : 'over'}`}. The projection keeps this year’s pace so far through December, unless a different figure has been typed into the planner.`
+    : `The Budget planner expects the year to finish near <strong>${boardMoney(g.projection_cents)}</strong>. Add budgets in the Budget planner to compare this against plan.`;
+  const pace = g.planner_applied ? plannerPace : g.projection_vs_budget_cents != null
     ? `On the current pattern the year finishes near <strong>${boardMoney(g.projection_cents)}</strong> against a budget of ${boardMoney(g.annual_budget_cents)}. That is a gap of roughly <strong>${boardMoney(Math.abs(g.projection_vs_budget_cents))}</strong>${g.annual_budget_cents > 0 ? `, or about ${Math.abs(Math.round((g.projection_vs_budget_cents / g.annual_budget_cents) * 100))} percent` : ''}. ${basisText}`
     : `On the current pattern the year finishes near <strong>${boardMoney(g.projection_cents)}</strong>. ${basisText} Set fund budgets to compare this against plan.`;
 
@@ -299,18 +360,24 @@ export function narrativeParts(data, g, lens) {
   const elsewhere = others.length
     ? `Beyond the figures above, the year to date also brought ${others.map((c) => `${e(data.categories[c.key].label.toLowerCase())} ${boardMoney(data.categories[c.key].given_ytd_cents)}`).join(', ')}. Those totals are reported here for completeness; each has its own page in the full packet.`
     : '';
-  const footnote = `Figures are drawn from recorded contributions as of ${asOf} and exclude tuition, daycare fees, and grant income. No individual donor is identified in this report; household-level detail is available to the finance committee on request.`;
+  const footnote = g.planner_applied
+    ? `Amounts received, budgets and the year-end projection come from the Budget planner as of ${asOf}. Households, how gifts arrive and the comparison with last year come from gifts recorded in Breeze. No individual donor is identified in this report; household-level detail is available to the finance committee on request.`
+    : `Figures are drawn from recorded contributions as of ${asOf} and exclude tuition, daycare fees, and grant income. No individual donor is identified in this report; household-level detail is available to the finance committee on request.`;
   return { asOf, lede, sections: [['Are we on pace?', pace], ['Who is giving', who], ['How gifts arrive', arrive], ...(elsewhere ? [['Everything else', elsewhere]] : [])], footnote };
 }
 
 function narrative(data, g, lens) {
   const n = narrativeParts(data, g, lens);
-  const rows = groupByFundCode(g.funds || data.funds).map((grp) => `<tr><td>${e(grp.label)}</td>${moneyCell(grp.actual)}${moneyCell(grp.budget)}${varCell(grp.variance)}${moneyCell(grp.prior, true)}</tr>`).join('');
+  const planner = Boolean(g.planner_applied);
+  const rows = groupByFundCode(g.funds || data.funds).map((grp) => `<tr><td>${fundLabel(grp.label, grp)}</td>${moneyCell(grp.actual)}${moneyCell(grp.budget)}${varCell(grp.variance)}${planner ? moneyCell(grp.annual, true) : ''}${moneyCell(grp.prior, true)}</tr>`).join('');
+  const head = planner
+    ? `<tr><th>Line</th><th class="num">Received so far</th><th class="num">Budgeted so far</th><th class="num">Ahead / behind</th><th class="num">Budget for the year</th><th class="num">${data.prior_year} full year</th></tr>`
+    : `<tr><th>Fund</th><th class="num">YTD</th><th class="num">Budget</th><th class="num">Variance</th><th class="num">${data.prior_year}</th></tr>`;
   return `<article class="cr-narrative">
     <header><div><h2>Giving Report to the Church Council</h2><p>${CHURCH}</p></div><div class="cr-prepared">Prepared ${e(n.asOf)}<br>Aggregate figures only</div></header>
     <p class="cr-lede">${n.lede}</p>
     ${n.sections.map(([eyebrow, body]) => `<section><div class="cr-eyebrow">${e(eyebrow)}</div><p>${body}</p></section>`).join('')}
-    <table class="cr-table cr-nv-table"><thead><tr><th>Fund</th><th class="num">YTD</th><th class="num">Budget</th><th class="num">Variance</th><th class="num">${data.prior_year}</th></tr></thead>
+    <table class="cr-table cr-nv-table"><thead>${head}</thead>
       <tbody>${rows}${totalRow(g)}</tbody></table>
     <p class="cr-footnote">${n.footnote}</p>
   </article>`;
@@ -321,9 +388,14 @@ function narrative(data, g, lens) {
 function otherCategoriesSummary(data, lens) {
   const others = (data.fund_categories || []).filter((c) => c.key !== lens && data.categories?.[c.key]);
   if (!others.length) return '';
-  return `<div class="panel panel-spaced cr-print-summary"><h2>Everything else — the other categories</h2>
+  return `<div class="panel panel-spaced cr-print-summary"><h2>${data.planner_applied ? 'The other categories' : 'Everything else — the other categories'}</h2>${data.planner_applied ? '<p class="muted-line">From the Budget planner. Lines marked * are not in the planner, so they show gifts recorded in Breeze.</p>' : ''}
     ${others.map((c) => {
     const cb = data.categories[c.key];
+    if (cb.planner_applied) {
+      const rows = groupByFundCode(cb.funds).map((g) => `<tr><td>${fundLabel(g.label, g)}</td>${moneyCell(g.actual)}${moneyCell(g.annual, true)}${moneyCell(g.prior, true)}</tr>`).join('')
+        || '<tr><td colspan="4" class="tone-muted">No lines in this category.</td></tr>';
+      return `<h3>${e(cb.label)}: ${boardMoney(cb.given_ytd_cents)} received so far</h3><table class="pm-table cr-table"><thead><tr><th>Line</th><th class="num">Received so far</th><th class="num">Budget for the year</th><th class="num">${data.prior_year} full year</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
     const rows = groupByFundCode(cb.funds).map((g) => `<tr><td>${e(g.label)}</td>${moneyCell(g.actual)}${moneyCell(g.prior, true)}</tr>`).join('')
       || '<tr><td colspan="3" class="tone-muted">No funds in this category.</td></tr>';
     return `<h3>${e(cb.label)} — ${boardMoney(cb.given_ytd_cents)} YTD</h3><table class="pm-table cr-table"><thead><tr><th>Fund</th><th class="num">YTD</th><th class="num">${data.prior_year}</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -488,7 +560,7 @@ export function renderCouncilReportPage({ result, analysisResults = null, params
   // the fund-by-fund tables or the other-categories page.
   const compact = print && params.get('compact') === '1';
   const g = lensBlock(data, lens);
-  const head = `<p class="lede">${e(data.through_label)} · ${e(g.label)} only · no individual donors named</p>`;
+  const head = `<p class="lede">${data.as_of_label ? `Through ${e(data.as_of_label)}` : e(data.through_label)} · ${e(g.label)} only · no individual donors named</p>`;
   const body = (g.given_ytd_cents || 0) === 0
     ? `<div class="panel panel-spaced"><div class="empty-note">${g.fund_count === 0 ? `No funds are mapped to ${e(g.label)} yet. Give each fund a category in Connect’s Giving settings.` : `No ${e(g.label)} giving recorded for ${e(data.period_label)} yet.`}</div></div>`
     : mode === 'narrative' ? narrative(data, g, lens) : dashboard(data, g, ctx, { compact });
@@ -506,7 +578,13 @@ export function renderCouncilEmailHtml(data, lens, { note = '' } = {}) {
   const td = 'padding:6px 8px;border-bottom:1px solid #E3E6EC;';
   const num = `${td}text-align:right;`;
   const figure = (label, value, sub) => `<td style="padding:10px 12px;border:1px solid #E3E6EC;vertical-align:top;width:25%;"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5B6475;">${e(label)}</div><div style="font-size:20px;font-weight:700;color:#1B2A4A;margin:4px 0;">${value}</div><div style="font-size:12px;color:#5B6475;">${sub}</div></td>`;
-  const figures = `<table style="width:100%;border-collapse:collapse;margin:18px 0;"><tr>
+  const planner = Boolean(g.planner_applied);
+  const figures = planner ? `<table style="width:100%;border-collapse:collapse;margin:18px 0;"><tr>
+    ${figure(`${g.label} received so far`, boardMoney(g.given_ytd_cents), 'From the Budget planner')}
+    ${figure('Compared with budget', g.budget_variance_cents == null ? '—' : `${g.budget_variance_cents > 0 ? '+' : ''}${boardMoney(g.budget_variance_cents)}`, g.budget_ytd_cents == null ? 'No budget in the planner yet' : `against ${boardMoney(g.budget_ytd_cents)} budgeted by now`)}
+    ${figure('Expected by year end', boardMoney(g.projection_cents), g.annual_budget_cents ? `budget for the year ${boardMoney(g.annual_budget_cents)}` : '')}
+    ${figure(g.hh_label || 'Households giving', String(g.households || 0), `${boardMoney(g.avg_per_household_cents)} average each`)}
+  </tr></table>` : `<table style="width:100%;border-collapse:collapse;margin:18px 0;"><tr>
     ${figure(`${g.label} YTD`, boardMoney(g.given_ytd_cents), g.given_ytd_prior_cents > 0 ? `${boardMoney(g.given_ytd_prior_cents)} at this point in ${data.prior_year}` : '')}
     ${figure('Vs. budget YTD', g.budget_variance_cents == null ? '—' : boardMoney(g.budget_variance_cents), g.budget_ytd_cents == null ? 'No budget set' : `against a ${boardMoney(g.budget_ytd_cents)} plan`)}
     ${figure('Year-end projection', boardMoney(g.projection_cents), g.annual_budget_cents ? `budget ${boardMoney(g.annual_budget_cents)}` : '')}
@@ -517,12 +595,15 @@ export function renderCouncilEmailHtml(data, lens, { note = '' } = {}) {
   const rows = (g.key === 'all'
     ? (data.fund_categories || []).filter((c) => data.categories?.[c.key]).map((c) => {
       const cb = data.categories[c.key];
-      return { label: cb.label, actual: cb.given_ytd_cents, budget: cb.budget_ytd_cents, variance: cb.budget_variance_cents, prior: cb.given_ytd_prior_cents };
+      return { label: cb.label, actual: cb.given_ytd_cents, budget: cb.budget_ytd_cents, variance: cb.budget_variance_cents, annual: cb.annual_budget_cents, prior: cb.given_ytd_prior_cents };
     })
-    : groupByFundCode(g.funds)).map((r) => `<tr><td style="${td}">${e(r.label)}</td>${cell(r.actual)}${cell(r.budget)}${vcell(r.variance)}${cell(r.prior)}</tr>`).join('');
+    : groupByFundCode(g.funds)).map((r) => `<tr><td style="${td}">${e(r.label)}${r.giftsOnly ? ' *' : ''}${r.countedIn ? ` (counted in ${e(r.countedIn)})` : ''}</td>${cell(r.actual)}${cell(r.budget)}${vcell(r.variance)}${planner ? cell(r.annual) : ''}${cell(r.prior)}</tr>`).join('');
   const th = 'padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#5B6475;border-bottom:2px solid #1B2A4A;';
-  const table = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:18px;"><thead><tr><th style="${th}text-align:left;">${g.key === 'all' ? 'Category' : 'Fund'}</th><th style="${th}text-align:right;">YTD</th><th style="${th}text-align:right;">Budget</th><th style="${th}text-align:right;">Variance</th><th style="${th}text-align:right;">${data.prior_year}</th></tr></thead>
-    <tbody>${rows}<tr><td style="${td}font-weight:700;">Total</td>${cell(g.given_ytd_cents).replace('">', ';font-weight:700;">')}${cell(g.budget_ytd_cents)}${vcell(g.budget_variance_cents)}${cell(g.given_ytd_prior_cents)}</tr></tbody></table>`;
+  const heads = planner
+    ? ['Received so far', 'Budgeted so far', 'Ahead / behind', 'Budget for the year', `${data.prior_year} full year`]
+    : ['YTD', 'Budget', 'Variance', String(data.prior_year)];
+  const table = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:18px;"><thead><tr><th style="${th}text-align:left;">${g.key === 'all' ? 'Category' : planner ? 'Line' : 'Fund'}</th>${heads.map((h) => `<th style="${th}text-align:right;">${e(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows}<tr><td style="${td}font-weight:700;">Total</td>${cell(g.given_ytd_cents).replace('">', ';font-weight:700;">')}${cell(g.budget_ytd_cents)}${vcell(g.budget_variance_cents)}${planner ? cell(g.annual_budget_cents) : ''}${cell(g.given_ytd_prior_cents)}</tr></tbody></table>${planner ? '<p style="font-size:12px;color:#5B6475;">* Not in the Budget planner, so this line shows gifts recorded in Breeze.</p>' : ''}`;
   const noteHtml = note ? `<div style="background:#F7F4EC;border-left:3px solid #C9973A;padding:10px 14px;margin:0 0 18px;white-space:pre-wrap;">${e(note)}</div>` : '';
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#ffffff;font-family:Georgia,'Times New Roman',serif;color:#16213A;">
   <div style="max-width:680px;margin:0 auto;">
