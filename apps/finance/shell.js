@@ -4578,7 +4578,7 @@ export default {
         const briefBalanceLoad = briefPage
           ? resolveBalanceSheet(env, env.FINANCE_DB, { fiscalYear: new Date().getUTCFullYear() }).then((b) => (b?.source === 'live' && b.accounts?.length ? { lay: buildLayPosition(b.accounts, b.equityReclass), asOf: b.asOfDate } : null)).catch(() => null) : null;
         const briefGivingLoad = briefPage
-          ? fetchGivingBoard(env, accessJwt, { period: councilPeriods(isoDay(new Date()))[0].value }).then((r) => (r?.ok ? r.result : null)).catch(() => null) : null;
+          ? fetchCouncilBoard(env, accessJwt, { period: councilPeriods(isoDay(new Date()))[0].value }).then((r) => (r?.ok ? r.result : null)).catch(() => null) : null;
         // A council member sees their own Plan draft, read back through Connect as themselves.
         const councilBudgetDraftLoad = plannerView && !councilPreview && roleResult.ok && roleResult.role === 'council'
           ? fetchCouncilBudgetDraft(env, accessJwt) : null;

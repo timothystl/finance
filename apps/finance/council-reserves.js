@@ -8,6 +8,7 @@
 import { escapeHtml as e } from './render-helpers.js';
 import { normalizeBoardLayout } from './board-layout.js';
 import { missionChips, money, pageHref, sum, yearPicker } from './mission-ui.js';
+import { sameDateGifts } from './council-planner-figures.js';
 import { splitOutMdo } from './mission-visuals.js';
 import { briefModel } from './council-brief.js';
 import { monthChart } from './council-report-pages.js';
@@ -153,7 +154,8 @@ export function givingScenarios({ builder, data, layout = null, giving, lay = nu
   const w = whatIfParams(params);
   const planOffering = m.q1.offeringPlan;
   const priorTotal = sum(giving?.monthly?.prior || []);
-  const priorShare = priorTotal && giving?.given_ytd_prior_cents ? giving.given_ytd_prior_cents / priorTotal : 0;
+  const same = sameDateGifts(giving);
+  const priorShare = priorTotal && same.prior ? same.prior / priorTotal : 0;
   const rows = [{ key: 'plan', label: 'As proposed (budget line)', offering: planOffering }];
   if (giving?.projection_cents != null) rows.push({ key: 'projection', label: 'This year’s giving projection', offering: giving.projection_cents + w.gift, focus: true });
   if (priorShare > 0.05) rows.push({ key: 'pattern', label: 'Giving so far at last year’s pattern', offering: Math.round(giving.given_ytd_cents / priorShare) + w.gift });
@@ -169,7 +171,7 @@ export function givingScenarios({ builder, data, layout = null, giving, lay = nu
   const focus = rows.find((r) => r.focus) || rows[0];
   const gap = Math.max(0, -focus.net);
   const hh = giving?.households || 0;
-  const avg = hh ? giving.given_ytd_cents / hh : 0;
+  const avg = hh ? same.now / hh : 0;
   const { church } = splitOutMdo(builder, layout || normalizeBoardLayout(null));
   const churchExpenses = sum(church.lines.filter((l) => l.classification !== 'Income').map(plan));
   const topOne = giving?.concentration?.top10_pct != null && giving.projection_cents != null ? Math.round((giving.projection_cents * giving.concentration.top10_pct) / 100 / 10) : null;
@@ -208,10 +210,11 @@ export function renderGivingScenariosPage({ builder, data, layout = null, giving
       ${c.topOne != null ? `<tr><td>For scale: one top-ten household gives about</td><td class="num">${money(c.topOne)}</td></tr>` : ''}
       </tbody></table>` : `<p class="cb-lead">There is no gap: in this scenario the FY${builder.targetYear} plan breaks even or better.</p>`}</section>`;
   const mix = (giving.method_mix || []).filter((x) => x.pct).map((x) => `${e(x.label)} ${x.pct}%`).join(' · ');
-  const deltaYtd = giving.given_ytd_cents - (giving.given_ytd_prior_cents || 0);
+  const same = sameDateGifts(giving);
+  const deltaYtd = same.now - same.prior;
   const health = `<section class="ma-panel"><h3 style="margin:0">Giving health${givingData?.through_label ? ` <span class="ma-muted" style="font-weight:400;font-size:14px">${e(givingData.through_label)}</span>` : ''}</h3>
     <div class="cb-kpis">
-      ${kpi(money(giving.given_ytd_cents), 'General fund so far this year', giving.given_ytd_prior_cents ? `${signed(deltaYtd)} against last year at this point` : '', deltaYtd < 0 ? 'neg' : '')}
+      ${kpi(money(giving.given_ytd_cents), giving.planner_applied ? 'General fund received so far (Budget planner)' : 'General fund so far this year', same.prior ? `${giving.planner_applied ? 'Gifts recorded in Breeze: ' : ''}${signed(deltaYtd)} against last year at this point` : '', deltaYtd < 0 ? 'neg' : '')}
       ${giving.budget_variance_cents != null ? kpi(signed(giving.budget_variance_cents), 'Against this year’s budget so far', giving.budget_ytd_cents ? `of a ${money(giving.budget_ytd_cents)} plan to date` : '', giving.budget_variance_cents < 0 ? 'neg' : 'pos') : ''}
       ${kpi(money(giving.projection_cents), 'Year-end projection', giving.annual_budget_cents ? `${signed(giving.projection_cents - giving.annual_budget_cents)} against the ${money(giving.annual_budget_cents)} budget` : '', giving.annual_budget_cents && giving.projection_cents < giving.annual_budget_cents ? 'neg' : '')}
       ${kpi(String(giving.households || 0), 'Giving households', giving.households_prior ? `${giving.households - giving.households_prior >= 0 ? '+' : ''}${giving.households - giving.households_prior} against last year` : '')}
