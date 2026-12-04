@@ -12,6 +12,7 @@ import { MISSION_GOALS, missionModel, percent } from './mission-alignment.js';
 import { missionChips, money, pageHref, sum, yearPicker, END_COLORS, dot } from './mission-ui.js';
 import { personnelShare } from './mission-visuals.js';
 import { monthChart } from './council-report-pages.js';
+import { sameDateGifts } from './council-planner-figures.js';
 
 import { FormValidationError } from './form-fields.js';
 
@@ -194,11 +195,13 @@ export function briefModel({ builder, data, layout = null, giving = null, lay = 
   const q3 = { shares, targetPct, gaps, maxGap, unaligned: model.unassigned, aligned: sum(model.totals), compPct, capPct, staff: counted, compBaseCents: base, headroom: compPct != null ? Math.round((base * brief.capBp) / FULL) - counted : null,
     status: grade(maxGap <= 5 && (compPct == null || compPct <= capPct), maxGap <= 10 && (compPct == null || compPct <= capPct)) };
 
+  const same = sameDateGifts(giving);
   const q4 = giving ? {
     households: giving.households || 0, householdsPrior: giving.households_prior || 0,
     top10: giving.concentration?.top10_pct ?? null, half: giving.concentration?.half_households ?? null,
-    ytd: giving.given_ytd_cents || 0, ytdPrior: giving.given_ytd_prior_cents || 0,
-    status: (giving.households || 0) >= (giving.households_prior || 0) && (giving.given_ytd_cents || 0) >= (giving.given_ytd_prior_cents || 0) ? 'good' : 'watch',
+    received: giving.given_ytd_cents || 0, fromPlanner: Boolean(giving.planner_applied),
+    ytd: same.now, ytdPrior: same.prior,
+    status: (giving.households || 0) >= (giving.households_prior || 0) && same.now >= same.prior ? 'good' : 'watch',
   } : null;
   return { brief, builder, model, q1, q2, q3, q4, giving, expenses, income, people, now };
 }
@@ -307,7 +310,7 @@ function questionFour(m) {
   if (!q4) return missing('This year’s giving report could not be read from Connect just now.', '<a href="/?section=giving-analytics&amp;page=council">Open the giving report</a>.');
   const hh = q4.households - q4.householdsPrior;
   const ytdDelta = q4.ytd - q4.ytdPrior;
-  const lead = `${q4.households} households have given this year (${hh === 0 ? 'the same as' : `${Math.abs(hh)} ${hh < 0 ? 'fewer than' : 'more than'}`} last year at this point). Giving so far is ${money(Math.abs(ytdDelta))} ${ytdDelta >= 0 ? 'ahead of' : 'behind'} last year.${q4.half ? ` Half of all giving comes from ${q4.half} households.` : ''}${q2?.mortgage ? ` The mortgage stands at ${money(q2.mortgage)}.` : ''}`;
+  const lead = `${q4.households} households have given this year (${hh === 0 ? 'the same as' : `${Math.abs(hh)} ${hh < 0 ? 'fewer than' : 'more than'}`} last year at this point). ${q4.fromPlanner ? `The Budget planner shows ${money(q4.received)} received in the general fund so far. Gifts recorded in Breeze are` : 'Giving so far is'} ${money(Math.abs(ytdDelta))} ${ytdDelta >= 0 ? 'ahead of' : 'behind'} last year at this point.${q4.half ? ` Half of all giving comes from ${q4.half} households.` : ''}${q2?.mortgage ? ` The mortgage stands at ${money(q2.mortgage)}.` : ''}`;
   return `<p class="cb-lead">${lead}</p>
     <p class="ma-note">Giving by month: light blue = last year, blue = this year${giving.has_budget ? ', gold = this year’s budget' : ''}.</p>
     ${monthChart(m.givingData, giving)}

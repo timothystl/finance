@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlannerFigures, budgetShare, councilAsOf } from '../apps/finance/council-planner-figures.js';
+import { applyPlannerFigures, budgetShare, councilAsOf, sameDateGifts } from '../apps/finance/council-planner-figures.js';
 import { renderCouncilReportPage, renderCouncilEmailHtml } from '../apps/finance/council-report-pages.js';
 
 const even = new Array(12).fill(100);
@@ -103,5 +103,12 @@ describe('council report figures from the Budget planner', () => {
     const mail = renderCouncilEmailHtml(data, 'general');
     expect(mail).toContain('Budget for the year');
     expect(mail).toContain('$397,313');
+  });
+
+  it('keeps the same-date comparison on gifts for the council brief and giving pages', () => {
+    const out = applyPlannerFigures(board(), builder, '2026-12-03');
+    expect(out.through_label).toBe('Through December 3, 2026');
+    expect(sameDateGifts(out.categories.general)).toEqual({ now: 36000000, prior: 39000000 });
+    expect(sameDateGifts(board().categories.general)).toEqual({ now: 36000000, prior: 39000000 });
   });
 });

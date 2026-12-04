@@ -157,7 +157,17 @@ export function applyPlannerFigures(board, builder, today) {
       planner_applied: true,
     };
   }
-  return { ...board, categories, funds: categories.all?.funds || board.funds, as_of: asOf.iso, as_of_label: asOf.label, planner_applied: true };
+  return { ...board, categories, funds: categories.all?.funds || board.funds, as_of: asOf.iso, as_of_label: asOf.label, through_label: `Through ${asOf.label}`, planner_applied: true };
+}
+
+// Gifts recorded this year and at the same date last year. Once the planner's figures are laid
+// over a board, given_ytd_* are the planner's (and the prior one is last year's full year), so a
+// same-date comparison has to use the gift figures kept alongside.
+export function sameDateGifts(g) {
+  if (!g) return { now: 0, prior: 0 };
+  return g.planner_applied
+    ? { now: g.gifts_ytd_cents || 0, prior: g.gifts_prior_cents || 0 }
+    : { now: g.given_ytd_cents || 0, prior: g.given_ytd_prior_cents || 0 };
 }
 
 function plannerRow(f, line, share) {
