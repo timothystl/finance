@@ -57,6 +57,13 @@ export function rowsOf(kind, data) {
   return (kind === 'receipts' ? data?.receipts : data?.recipients) || [];
 }
 
+// The name and address for a window envelope, from a statement (Connect sends them with the gifts).
+export function mailingOf(statement) {
+  const m = statement?.mailing;
+  if (!m || typeof m !== 'object') return null;
+  return { name: String(m.name || ''), lines: Array.isArray(m.lines) ? m.lines.map((l) => String(l || '')).filter(Boolean).slice(0, 4) : [] };
+}
+
 // Everything needed to send, print or mark the chosen recipients, in the order they were listed.
 export async function buildLetters(env, accessJwt, kind, p, keys, { render = true } = {}) {
   const [op, query] = listQuery(kind, p);
@@ -91,7 +98,7 @@ export async function buildLetters(env, accessJwt, kind, p, keys, { render = tru
     for (const s of res.result.statements || []) statements.set(s.key, s);
   }
   const letters = rows.filter((r) => statements.has(r.recipient_key)).map((r) => ({
-    ...base(r), year: p.year, letter_type: p.type,
+    ...base(r), year: p.year, letter_type: p.type, mailing: mailingOf(statements.get(r.recipient_key)),
     subject: letterSubject(p.type, p.year, cfg.church_name), html: renderStatementLetter(statements.get(r.recipient_key), p.type, cfg, p.today),
   }));
   return { config: cfg, letters };

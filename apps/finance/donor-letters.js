@@ -76,7 +76,33 @@ export function letterhead(config) {
 }
 
 export function wrapLetter(config, body) {
-  return `<div style="font-family:Georgia,serif;font-size:14px;line-height:1.65;max-width:560px;">${letterhead(config)}<hr style="margin:10px 0;">${body}</div>`;
+  return `<div style="font-family:Georgia,serif;font-size:14px;line-height:1.65;max-width:560px;"><div class="dl-head">${letterhead(config)}<hr style="margin:10px 0;"></div>${body}</div>`;
+}
+
+// Who signs, from the letter settings: a scanned signature (Connect serves it at an unguessable
+// address, as an email client needs a fetchable image), then the signer's name and title. Empty
+// when nothing is set, so a letter ends as it always has.
+export function signatureBlock(config) {
+  const name = String(config?.signer_name || '').trim();
+  const title = String(config?.signer_title || '').trim();
+  const url = String(config?.signature_url || '');
+  if (!name && !title && !url) return '';
+  const img = /^https:\/\//.test(url) ? `<img src="${esc(url)}" alt="${esc(name ? `Signature of ${name}` : 'Signature')}" style="display:block;max-height:60px;max-width:240px;width:auto;height:auto;margin:4px 0 2px;">` : '';
+  const lines = [name && esc(name), title && esc(title)].filter(Boolean).join('<br>');
+  return `<div class="dl-signature" style="margin:0 0 1em;">${img}${lines ? `<p style="margin:0;">${lines}</p>` : ''}</div>`;
+}
+
+// Where a signature goes in a template that has no {{signature}} field: just after the closing
+// line ("With gratitude," and the like); with no closing line, at the end of the letter.
+const CLOSING = /<p[^>]*>\s*(?:With (?:gratitude|thanks|thanksgiving)|In Christ|In His service|Sincerely|Blessings|Grace and peace|Peace|Gratefully|Thankfully|Yours in Christ|With love|Faithfully)[^<]{0,40}<\/p>/i;
+export function placeSignature(letter, config) {
+  const sig = signatureBlock(config);
+  if (/\{\{signature\}\}/.test(letter)) return letter.replace(/<p[^>]*>\s*\{\{signature\}\}\s*<\/p>|\{\{signature\}\}/g, sig);
+  if (!sig) return letter;
+  const m = CLOSING.exec(letter);
+  if (!m) return letter + sig;
+  const at = m.index + m[0].length;
+  return letter.slice(0, at) + sig + letter.slice(at);
 }
 
 // The church's template with its merge fields filled (Connect's renderLetterHTML).
@@ -97,7 +123,7 @@ export function renderTemplateLetter(statement, letterType, config, today) {
     .replace(/\{\{#if_ein\}\}[\s\S]*?\{\{\/if_ein\}\}/g, ein ? esc(einLine) : '')
     .replace(/\{\{#if_giving_url\}\}([\s\S]*?)\{\{\/if_giving_url\}\}/g, givingUrl ? '$1' : '')
     .replace(/\{\{(name|year|total|ein|giving_url|date|gift_table)\}\}/g, (_, k) => values[k]);
-  return letter.replace(/\\n/g, '<br>');
+  return placeSignature(letter.replace(/\\n/g, '<br>'), config);
 }
 
 export function renderStatementLetter(statement, letterType, config, today) {
@@ -116,7 +142,7 @@ export function renderReceiptLetter(r, config) {
     + `<p>Would you consider making an ongoing impact? A recurring gift of about <strong>${fmtMoney(r.suggested_monthly_cents)} a month</strong> `
     + 'would help sustain our ministries throughout the year and let you give without having to remember each week.'
     + (givingUrl ? ` You can set up automatic monthly giving in about a minute at <a href="${esc(givingUrl)}">${esc(givingUrl)}</a>.` : '')
-    + `</p><p>With gratitude,</p><p>${esc(church)}</p>`;
+    + `</p><p>With gratitude,</p>${signatureBlock(config)}<p>${esc(church)}</p>`;
   return wrapLetter(config, body);
 }
 export const receiptSubject = (config) => `Thank you for your gift — ${config.church_name || 'Timothy Lutheran Church'}`;
@@ -136,7 +162,7 @@ export function renderNudgeLetter(r, config) {
     + (o.impact_text ? ` ${esc(o.impact_text)}` : '') + '</p>'
     + (givingUrl ? `<p>If it would help to make your giving automatic, you can set that up at <a href="${esc(givingUrl)}">${esc(givingUrl)}</a>.</p>` : '')
     + '<p>Please hear this as an invitation and never an expectation. Whatever you decide, we are grateful for you.</p>'
-    + `<p>In Christ,<br>${esc(church)}</p>`;
+    + (signatureBlock(config) ? `<p>In Christ,</p>${signatureBlock(config)}<p>${esc(church)}</p>` : `<p>In Christ,<br>${esc(church)}</p>`);
   return wrapLetter(config, body);
 }
 export const nudgeSubject = (config) => `A word of thanks — and an invitation — from ${config.church_name || 'Timothy Lutheran Church'}`;

@@ -113,6 +113,11 @@ export function renderNudgeLettersPage({ result, funds, params: p, canEdit, stat
 }
 
 // ── One statement ────────────────────────────────────────────────────────────────────────────
+function mailingSummary(m) {
+  if (!m) return '';
+  return m.lines?.length ? `Mails to ${e(m.name)}, ${m.lines.map(e).join(', ')}.` : '<span class="dl-warn">No mailing address on file; a printed copy will need one before it can be mailed.</span>';
+}
+
 export function renderStatementPage({ search, statement, config, params: p, key, q, canEdit, status }) {
   const t = letterTypeOf(p.type);
   const find = `<form method="GET" action="/" class="dl-controls">${hidden('section', 'giving-letters')}${hidden('page', 'statement')}
@@ -143,6 +148,7 @@ export function renderStatementPage({ search, statement, config, params: p, key,
       ${email ? `<button type="submit" name="action" value="email" class="dl-primary">Email to ${e(email)}</button>` : '<span class="muted">No email address on file for this statement; print it instead.</span>'}</form>` : '';
   return `${statusBanner(status)}${find}
     <section class="dl-card"><div class="dl-cardhead"><h2>${e(name)}, ${e(s.year)}</h2><a href="/api/v1/giving-statement.csv?key=${e(key)}&amp;year=${p.year}">Download the gifts (CSV)</a></div>
+      <p class="muted">${mailingSummary(s.mailing)}</p>
       <p class="muted">${s.entries?.length || 0} gifts through ${e(fmtDate(s.through))}, ${fmtMoney(s.total_cents)} in all. Voided gifts are left out; refunds count at what was kept.</p>
       <div class="table-wrap"><table class="dl-table"><thead><tr><th>Date</th>${s.kind === 'household' ? '<th>Person</th>' : ''}<th>Fund</th><th class="num">Amount</th>${s.kind === 'household' ? '' : '<th>Method</th>'}</tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">No gifts recorded.</td></tr>'}</tbody><tfoot><tr><td colspan="${s.kind === 'household' ? 3 : 2}">Total</td><td class="num">${fmtMoney(s.total_cents)}</td>${s.kind === 'household' ? '' : '<td></td>'}</tr></tfoot></table></div></section>
     <section class="dl-card"><h2>Letter</h2><div class="dl-pills">${types}</div>${t.through ? `<form method="GET" action="/" class="dl-controls">${hidden('section', 'giving-letters')}${hidden('page', 'statement')}${hidden('key', key)}${hidden('year', p.year)}${hidden('type', t.key)}<label>Gifts through <input type="date" name="through" value="${e(p.through || s.through)}"></label><button type="submit">Update</button></form>` : ''}
@@ -159,7 +165,8 @@ const SAMPLE_STATEMENT = {
 };
 const MERGE_FIELDS = [['{{name}}', 'the giver or household'], ['{{year}}', 'the letter’s year'], ['{{total}}', 'total given'], ['{{gift_table}}', 'the table of gifts'],
   ['{{date}}', 'today’s date'], ['{{ein}}', 'the EIN'], ['{{#if_ein}} … {{/if_ein}}', 'the IRS acknowledgement, only when an EIN is set'],
-  ['{{giving_url}}', 'the online giving link'], ['{{#if_giving_url}} … {{/if_giving_url}}', 'shown only when the link is set']];
+  ['{{giving_url}}', 'the online giving link'], ['{{#if_giving_url}} … {{/if_giving_url}}', 'shown only when the link is set'],
+  ['{{signature}}', 'the signature, name and title (without it, they go just after the closing line, such as “With gratitude,”)']];
 
 export function renderLetterSettingsPage({ config, canAdmin, params: p, status }) {
   if (!config?.ok) return statusBanner(status) + unavailable(config?.message);
@@ -183,6 +190,15 @@ export function renderLetterSettingsPage({ config, canAdmin, params: p, status }
       <p class="muted">Shown beside the church name at the top of every letter, about 44 pixels tall. A small PNG or JPEG under 300 KB shows best in email.</p>
       ${c.logo_url ? `<p><img src="${e(c.logo_url)}" alt="Current letterhead logo" height="44" class="dl-logo"></p>` : '<p class="muted">No logo; letters show the church name alone.</p>'}
       ${canAdmin ? `<div class="dl-fields"><label>Replace with <input type="file" name="logo" accept="image/png,image/jpeg,image/gif,image/webp"></label>${c.logo_url ? '<label class="dl-check"><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label>' : ''}</div>` : ''}</section>
+    <section class="dl-card"><h2>Signature</h2>
+      <p class="muted">Every letter is signed with these, just after its closing line. Leave both names blank and remove the image to end letters with the church’s name alone.</p>
+      <div class="dl-fields">
+        <label>Signed by<input name="signer_name" value="${e(c.signer_name || '')}" maxlength="120" placeholder="Name"${ro}></label>
+        <label>Title<input name="signer_title" value="${e(c.signer_title || '')}" maxlength="120" placeholder="Pastor"${ro}></label>
+      </div>
+      ${c.signature_url ? `<p><img src="${e(c.signature_url)}" alt="Current signature" class="dl-sig-img"></p>` : '<p class="muted">No scanned signature; letters show the typed name only.</p>'}
+      ${canAdmin ? `<div class="dl-fields"><label>${c.signature_url ? 'Replace with' : 'Scanned signature'} <input type="file" name="signature" accept="image/png,image/jpeg,image/gif,image/webp"></label>${c.signature_url ? '<label class="dl-check"><input type="checkbox" name="remove_signature" value="1"> Remove the signature image</label>' : ''}</div>
+      <p class="muted">Sign in dark ink on white paper and scan or photograph it; a PNG cropped close to the signature, under 1 MB, prints and emails best.</p>` : ''}</section>
     <section class="dl-card"><h2>Year-end and quarterly template</h2><p class="muted">Used for year-end and quarterly statements and memorial letters. HTML.</p>
       <textarea name="template_year_end" rows="12" class="dl-template"${ro}>${e(c.templates?.year_end || '')}</textarea>
       <details><summary>Preview with a sample giver</summary>${preview('year_end')}</details></section>
@@ -208,13 +224,22 @@ export const kindOfPage = (pageId) => KIND_OF_PAGE[pageId] || 'letters';
 
 // The print sheet: every chosen letter on its own page, and (on screen only) a form to record them
 // as printed. A standalone document so nothing but the letters prints.
+// Statement letters carry the giver's name and address, placed for a #10 window envelope with the
+// letter folded in thirds: 2⅛ inches down and 1 inch in. Every printed page keeps a half-inch top
+// and bottom margin (so a long statement's second page does not print against the edge); the sheet
+// supplies the side margins.
 export function renderPrintSheet({ letters, kind, params, keepFields: fields, canEdit, note }) {
-  const pages = letters.map((l) => `<section class="sheet">${l.html}</section>`).join('');
+  const windowBlock = (m) => (m ? `<div class="win">${m.lines.length ? [m.name, ...m.lines].map(e).join('<br>') : `${e(m.name)}<br><span class="noaddr">No mailing address on file</span>`}</div>` : '');
+  const pages = letters.map((l) => `<section class="sheet${l.mailing ? ' has-win' : ''}">${windowBlock(l.mailing)}${l.html}</section>`).join('');
+  const missing = letters.filter((l) => l.mailing && !l.mailing.lines.length).length;
+  const addrNote = letters.some((l) => l.mailing)
+    ? `<span>Addresses are placed for a #10 window envelope. In the print dialog, leave margins at Default and scale at 100%.</span>${missing ? `<span class="warn">${missing} letter${missing === 1 ? ' has' : 's have'} no mailing address on file.</span>` : ''}`
+    : '';
   const mark = canEdit && kind !== 'single' ? `<form method="POST" action="/api/v1/giving-letters">${hidden('kind', kind)}${fields}${letters.map((l) => hidden('key', l.recipient_key)).join('')}
       <button type="submit" name="action" value="mark">Mark these ${letters.length} as printed</button></form>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${ICON_LINKS}<title>Letters to print · Timothy Finance</title>
-<style>body{margin:0;background:#EEF0F4;font-family:Georgia,serif;color:#16213A}.bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:#fff;border-bottom:1px solid #E3E6EC;font:14px system-ui,sans-serif}.bar form{margin:0}.bar button{padding:8px 14px;border:0;border-radius:8px;background:#1B2A4A;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}.sheet{max-width:640px;margin:20px auto;padding:48px 56px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;padding:0 0 0;box-shadow:none;page-break-after:always;break-after:page}.sheet:last-child{page-break-after:auto;break-after:auto}}</style>
-</head><body><div class="bar"><b>${letters.length} letter${letters.length === 1 ? '' : 's'} ready to print</b><span>Use your browser’s Print (Ctrl+P or ⌘P); each letter starts a new page.</span>${note ? `<span>${e(note)}</span>` : ''}${mark}</div>${pages || '<p style="padding:20px">No letters to print.</p>'}</body></html>`;
+<style>body{margin:0;background:#EEF0F4;font-family:Georgia,serif;color:#16213A}.bar{position:sticky;top:0;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 20px;background:#fff;border-bottom:1px solid #E3E6EC;font:14px system-ui,sans-serif}.bar form{margin:0}.bar button{padding:8px 14px;border:0;border-radius:8px;background:#1B2A4A;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}.bar .warn{color:#9A2A1F;font-weight:600}.sheet{position:relative;box-sizing:border-box;width:8.5in;max-width:100%;min-height:11in;margin:20px auto;padding:.5in .875in .6in;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08)}.sheet.has-win .dl-head{height:1.5in;overflow:hidden;margin-bottom:1.3in}.win{position:absolute;top:2.125in;left:1in;width:3.75in;height:.95in;overflow:hidden;font:11pt/1.3 Georgia,serif}.noaddr{color:#9A2A1F;font-style:italic}@page{size:letter;margin:.5in 0}@media print{body{background:#fff}.bar{display:none}.noaddr{display:none}.win{top:1.625in}.sheet{width:auto;min-height:0;margin:0;padding:0 .875in;box-shadow:none;page-break-after:always;break-after:page}.sheet:last-child{page-break-after:auto;break-after:auto}}</style>
+</head><body><div class="bar"><b>${letters.length} letter${letters.length === 1 ? '' : 's'} ready to print</b><span>Use your browser’s Print (Ctrl+P or ⌘P); each letter starts a new page.</span>${addrNote}${note ? `<span>${e(note)}</span>` : ''}${mark}</div>${pages || '<p style="padding:20px">No letters to print.</p>'}</body></html>`;
 }
 
 export const DONOR_LETTERS_STYLES = `
@@ -248,6 +273,8 @@ export const DONOR_LETTERS_STYLES = `
   .dl-fields label.dl-check { flex-direction:row; align-items:center; font-weight:400; }
   .dl-template { width:100%; box-sizing:border-box; margin-top:8px; font:12px/1.5 ui-monospace,Menlo,monospace; }
   .dl-logo { max-height:44px; width:auto; }
+  .dl-sig-img { max-height:60px; max-width:240px; width:auto; background:#fff; border:1px solid var(--line-soft); padding:4px; }
+  .dl-warn { color:#9A2A1F; font-weight:600; }
   .dl-settings details { margin-top:10px; }
   .dl-table tfoot td { font-weight:700; border-top:2px solid var(--navy); }
 `;
