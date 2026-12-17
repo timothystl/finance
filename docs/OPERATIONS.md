@@ -143,6 +143,13 @@ not imported; record each as a refund on the original gift. Donor letters warn h
 year have no donor and so appear on no statement. Year-end and other giver letters go to everyone who
 gave, member or not, including people since marked inactive.
 
+Letters are signed with the signer's name, title and scanned signature set under Donor letters ›
+Settings (stored in Connect; the image is served from Connect at an unguessable address so emailed
+letters can show it). The signature goes where a template has `{{signature}}`, else just after the
+closing line. Printed statements carry the giver's name and mailing address (the person's own, else
+the household's) placed for a #10 window envelope; the print sheet counts letters with no address.
+Connect must be released before Finance for either to appear.
+
 Official imports use Connect's existing Breeze credentials via the authenticated contract; Finance's
 own Breeze credentials serve only the optional comparison copy. No secrets need to be copied.
 The Connect release must precede the Finance release. Migration 0065 documents the import tables;

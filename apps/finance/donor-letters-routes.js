@@ -4,7 +4,7 @@ import { fetchVerifiedRole } from './connect-role-client.js';
 import { isSameOriginPost } from './form-post.js';
 import { csvText, csvNum } from './payroll-report-render.js';
 import {
-  EMAIL_BATCH, PRINT_LIMIT, LETTER_KINDS, buildLetters, fetchGivingLetters, lettersParams, postGivingLettersMark, postGivingLettersSend, postGivingLettersSettings,
+  EMAIL_BATCH, PRINT_LIMIT, LETTER_KINDS, buildLetters, mailingOf, fetchGivingLetters, lettersParams, postGivingLettersMark, postGivingLettersSend, postGivingLettersSettings,
 } from './donor-letters-service.js';
 import { PAGE_OF_KIND, renderPrintSheet } from './donor-letters-pages.js';
 import { fmtDate, letterSubject, renderStatementLetter } from './donor-letters.js';
@@ -51,7 +51,7 @@ async function buildSingle(env, jwt, p, key) {
   const email = s.kind === 'person' ? s.person?.email || '' : '';
   return { letters: [{
     recipient_key: key, to_email: email, to_name: s.kind === 'person' ? `${s.person.first_name || ''} ${s.person.last_name || ''}`.trim() : s.household?.name,
-    person_id: s.kind === 'person' ? s.id : 0, household_id: s.kind === 'household' ? s.id : null, year: p.year, letter_type: p.type,
+    person_id: s.kind === 'person' ? s.id : 0, household_id: s.kind === 'household' ? s.id : null, year: p.year, letter_type: p.type, mailing: mailingOf(s),
     subject: letterSubject(p.type, p.year, config.result.church_name), html: renderStatementLetter(s, p.type, config.result, p.today),
   }] };
 }
@@ -145,6 +145,7 @@ export async function handleStatementCsv(request, env, url) {
 }
 
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+const SIGNATURE_MAX_BYTES = 1024 * 1024;
 function toBase64(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -163,11 +164,19 @@ export async function handleLetterSettingsWrite(request, env, url) {
   const text = (k) => String(form.get(k) || '');
   const body = {};
   for (const k of ['church_name', 'church_ein', 'church_from_name', 'church_from_email', 'online_giving_url', 'template_year_end', 'template_midyear']) body[k] = text(k);
+  // Who signs: sent every time, so clearing a field clears it (Connect keeps other blanks as saved).
+  body.signer_name = text('signer_name');
+  body.signer_title = text('signer_title');
   const logo = form.get('logo');
   if (logo && typeof logo === 'object' && logo.size) {
     if (logo.size > LOGO_MAX_BYTES) return back('error', 'The logo is larger than 2 MB. Use a smaller image.');
     body.logo = { data_base64: toBase64(new Uint8Array(await logo.arrayBuffer())) };
   } else if (text('remove_logo') === '1') body.remove_logo = true;
+  const signature = form.get('signature');
+  if (signature && typeof signature === 'object' && signature.size) {
+    if (signature.size > SIGNATURE_MAX_BYTES) return back('error', 'The signature image is larger than 1 MB. Use a smaller image.');
+    body.signature = { data_base64: toBase64(new Uint8Array(await signature.arrayBuffer())) };
+  } else if (text('remove_signature') === '1') body.remove_signature = true;
   const res = await postGivingLettersSettings(env, jwt, body);
   if (!res.ok) return back('error', describe(res));
   return back('ok', res.result.warning ? `Letter settings saved. ${res.result.warning}` : 'Letter settings saved.');
