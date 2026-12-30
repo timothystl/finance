@@ -144,11 +144,18 @@ const DOM_GLUE = `
   // pressed), through the same route the Save changes button uses. The server only acts on boxes that
   // differ from their \"orig_\" twin, so sending the whole form is safe. After a save the twins are
   // brought up to date, so the next one carries only what changed since.
+  //
+  // When the Cloudflare Access session has ended, Access answers the save with a redirect to its
+  // sign-in page. The redirect is not followed (redirect: 'manual'), so that case can be told apart
+  // from a lost connection. The Save changes button goes through here too: an ordinary form post
+  // would be sent to the sign-in page and everything typed would be lost.
   var form = tbody.closest('form');
   var note = document.getElementById('bp-autosave');
   var saving = false;
   var again = false;
   var timer = null;
+  var retryOnReturn = false;
+  var reloadWanted = false;
   function say(text, cls) { if (note) { note.textContent = text; note.className = 'bp-autosave' + (cls ? ' ' + cls : ''); } }
   function boxes() { return [].slice.call(form.querySelectorAll('input[name]')).filter(function (i) { return i.name.indexOf('orig_') !== 0 && form.querySelector('input[name="orig_' + i.name + '"]'); }); }
   function changed() { return boxes().filter(function (i) { return i.value !== form.querySelector('input[name="orig_' + i.name + '"]').value; }); }
@@ -166,27 +173,49 @@ const DOM_GLUE = `
       })
       .catch(function () {});
   }
-  function save() {
+  function saySignIn() {
+    say('Not saved yet: your sign-in has timed out. Your figures are still on this page, so keep it open. ', 'is-error');
+    if (!note) return;
+    var link = document.createElement('a');
+    link.href = '/?section=planning&page=builder';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = 'Sign in again in a new tab';
+    note.appendChild(link);
+    note.appendChild(document.createTextNode(', then come back here and your changes will save.'));
+  }
+  function save(asked) {
+    clearTimeout(timer);
     if (saving) { again = true; return; }
-    var pending = changed();
-    if (!pending.length) return;
-    var renumbered = pending.some(function (i) { return i.name.indexOf('pos_') === 0; });
+    var pending = changed().map(function (i) { return { name: i.name, value: i.value }; });
+    if (!pending.length) { retryOnReturn = false; if (asked === true) say('Everything is saved.', 'is-saved'); return; }
+    if (pending.some(function (i) { return i.name.indexOf('pos_') === 0; })) reloadWanted = true;
     saving = true;
+    retryOnReturn = false;
     say('Saving\u2026', 'is-saving');
     var body = new FormData(form);
-    fetch(form.action, { method: 'POST', body: body, headers: { 'X-Planner-Autosave': '1' }, credentials: 'same-origin' })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, message: 'Not saved: the answer could not be read.' }; }); })
+    fetch(form.action, { method: 'POST', body: body, headers: { 'X-Planner-Autosave': '1' }, credentials: 'same-origin', redirect: 'manual' })
+      .then(function (r) {
+        if (r.type === 'opaqueredirect' || r.status === 401) return { ok: false, signedOut: true };
+        return r.json().catch(function () { return { ok: false, message: 'Not saved: the answer could not be read.' }; });
+      })
       .then(function (r) {
         saving = false;
         if (r.ok) {
           pending.forEach(function (i) { form.querySelector('input[name="orig_' + i.name + '"]').value = i.value; });
-          if (renumbered) { window.location.reload(); return; }
+          if (reloadWanted && !changed().length) { window.location.reload(); return; }
           say('Saved. ' + (r.message || ''), 'is-saved');
           refreshOutlook();
-        } else say(r.message || 'Not saved. Press Save changes to try again.', 'is-error');
-        if (again) { again = false; save(); }
+        } else if (r.signedOut) { retryOnReturn = true; saySignIn(); }
+        else say(r.message || 'Not saved. Press Save changes to try again.', 'is-error');
+        if (again) { again = false; if (!r.signedOut) save(); }
       })
-      .catch(function () { saving = false; say('Not saved: Connect could not be reached. Your change is still on the page; press Save changes to try again.', 'is-error'); });
+      .catch(function () {
+        saving = false;
+        again = false;
+        retryOnReturn = true;
+        say('Not saved yet: the connection was interrupted. Your figures are still on this page, so keep it open and press Save changes to try again.', 'is-error');
+      });
   }
   if (form) {
     form.addEventListener('change', function (event) {
@@ -195,6 +224,13 @@ const DOM_GLUE = `
       clearTimeout(timer);
       timer = setTimeout(save, 350);
     });
+    form.addEventListener('submit', function (event) { event.preventDefault(); save(true); });
+    // Back from signing in, or back online: send what is still waiting.
+    var retry = function () { if (retryOnReturn && document.visibilityState !== 'hidden') save(); };
+    window.addEventListener('focus', retry);
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    window.addEventListener('beforeunload', function (event) { if (changed().length) { event.preventDefault(); event.returnValue = ''; } });
   }
 
   tbody.addEventListener('input', function (event) {

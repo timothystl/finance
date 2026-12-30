@@ -159,6 +159,14 @@ describe('Budget planner autosave', () => {
     expect(plain.status).toBe(303);
   });
 
+  it('keeps the page and its figures when the sign-in has ended', () => {
+    // Access answers with a redirect to its sign-in page; following it loses the typed figures.
+    expect(BUDGET_PLANNER_LIVE_JS).toContain("redirect: 'manual'");
+    expect(BUDGET_PLANNER_LIVE_JS).toContain('opaqueredirect');
+    expect(BUDGET_PLANNER_LIVE_JS).toContain("addEventListener('submit'");
+    expect(BUDGET_PLANNER_LIVE_JS).toContain("addEventListener('beforeunload'");
+  });
+
   it('lets the planner page save in the background, and only that page', async () => {
     const { env } = makeEnv();
     const page = await get(env);

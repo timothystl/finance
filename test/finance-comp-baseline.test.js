@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import vm from 'node:vm';
 import { CHMS_APP_CORE_JS, CHMS_APP_EXT_JS, CHMS_APP_FINANCE_JS } from '../src/html-chms.js';
 
@@ -121,6 +121,11 @@ describe('the FY base-year figure covers the same cost categories as the plan', 
 });
 
 describe('both sides of the comparison are a full year', () => {
+  // A fixed mid-year day: in the last days of December 52 weeks have already elapsed, so nothing is
+  // annualized and these checks would fail on the calendar alone.
+  beforeEach(() => { vi.useFakeTimers({ now: new Date(2026, 6, 15, 12), toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('prefers an account\'s own full-year budget over its year-to-date actual', () => {
     const ctx = makeCtx();
     seed(ctx, [leaf('58001 Pastor Salary', 6000000, 10000000)]);
